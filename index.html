@@ -114,7 +114,7 @@
   <section id="settingsPanel" class="panel hidden no-print">
     <h2>設定</h2>
     <div class="info-grid">
-      <label>鍋のスープの種類（カンマ区切り・先頭は未決定用）<input id="setSoups"></label>
+      <label>鍋のスープの種類（カンマ区切り・先頭は未確定用）<input id="setSoups"></label>
       <label>コースの候補（カンマ区切り）<input id="setCourses"></label>
       <label>「2時間制」とみなす利用時間（分以下）<input id="setLimit" type="number" min="30" step="10"></label>
     </div>
@@ -170,7 +170,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
     del(k) { try { localStorage.removeItem(k); } catch {} },
   };
-  const DEFAULT_SETTINGS = { soups: ['まだきめてない', '金', '紅'], courses: ['フリー', 'Aコース', 'Bコース'], limit: 120 };
+  const DEFAULT_SETTINGS = { soups: ['未確定', '金', '紅'], courses: ['フリー', 'Aコース', 'Bコース'], limit: 120 };
   let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('ebica:settings', {}));
 
   const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
@@ -280,7 +280,7 @@
     return m ? { has: 'あり', detail: m[0].trim().slice(0, 60) } : { has: 'なし', detail: '' };
   }
   function detectSoup(text) {
-    // 先頭は「まだきめてない」扱い。「金曜」「料金」などに反応しないよう、スープ・鍋の近くに書かれたものだけ拾う
+    // 先頭は「未確定」扱い。「金曜」「料金」などに反応しないよう、スープ・鍋の近くに書かれたものだけ拾う
     const re = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     for (const s of settings.soups.slice(1)) {
       if (!s) continue;
