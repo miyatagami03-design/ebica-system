@@ -231,7 +231,7 @@
   // ---------- ファイル読み込み ----------
   function decodeText(buf) {
     const utf = new TextDecoder('utf-8').decode(buf);
-    if (!utf.includes('�')) return utf.replace(/^﻿/, '');
+    if (!utf.includes('\uFFFD')) return utf.replace(/^\uFEFF/, '');
     try { return new TextDecoder('shift_jis').decode(buf); } catch { return utf; }
   }
   function parseCSV(text) {
