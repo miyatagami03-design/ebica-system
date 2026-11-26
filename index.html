@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本日の予約表</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1f1f1f; --muted: #6b6b6b;
+    --line: #dddad3; --accent: #b4462b; --accent-ink: #ffffff;
+    --warn-bg: #fdecea; --warn-ink: #a12a1a; --ok-bg: #eef6ee; --chip: #f1eee8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1b1a18; --panel: #252420; --ink: #ecebe7; --muted: #a7a49c;
+      --line: #3c3a35; --accent: #e07a5f; --accent-ink: #1b1a18;
+      --warn-bg: #4a221c; --warn-ink: #ffb4a6; --ok-bg: #23331f; --chip: #2f2d29;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1b1a18; --panel: #252420; --ink: #ecebe7; --muted: #a7a49c;
+    --line: #3c3a35; --accent: #e07a5f; --accent-ink: #1b1a18;
+    --warn-bg: #4a221c; --warn-ink: #ffb4a6; --ok-bg: #23331f; --chip: #2f2d29;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif; font-size: 14px; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 12px 16px;
+    background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+  button, .btn { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.danger { color: var(--warn-ink); }
+  input, select, textarea { font: inherit; color: var(--ink); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; }
+  main { padding: 16px; max-width: 1500px; margin: 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+  .panel h2 { font-size: 15px; margin: 0 0 10px; }
+  .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+  .info-grid label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  .info-grid input, .info-grid textarea { width: 100%; font-size: 14px; }
+  .info-grid .wide { grid-column: 1 / -1; }
+  .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 1100px; }
+  th, td { border: 1px solid var(--line); padding: 4px; vertical-align: middle; }
+  th { background: var(--chip); font-size: 12px; white-space: nowrap; }
+  td input[type=text], td input:not([type]), td select { width: 100%; }
+  td.c { text-align: center; }
+  td .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  tr.allergy td { background: var(--warn-bg); }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--warn-bg); color: var(--warn-ink); }
+  .w-time { width: 70px; } .w-num { width: 54px; } .w-seat { width: 70px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .hidden { display: none !important; }
+  .map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 14px; margin: 8px 0; }
+  .map-grid label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; }
+  .preview { font-size: 12px; max-height: 200px; overflow: auto; }
+  .preview table { min-width: 0; }
+  .empty { text-align: center; color: var(--muted); padding: 24px; }
+  @media (max-width: 640px) { main { padding: 12px 16px; } }
+
+  .print-only { display: none; }
+  @media print {
+    @page { size: A4 landscape; margin: 8mm; }
+    :root { --bg: #fff; --panel: #fff; --ink: #000; --line: #888; --chip: #eee; --warn-bg: #fde3df; --warn-ink: #900; }
+    body { font-size: 11px; }
+    header .tools, .no-print, #mapPanel { display: none !important; }
+    header { border: none; padding: 0 0 6px; }
+    main { padding: 0; max-width: none; }
+    .panel { border: none; padding: 0; margin-bottom: 8px; }
+    input, select, textarea { border: none; padding: 0; background: transparent; appearance: none; -webkit-appearance: none; resize: none; }
+    table { min-width: 0; }
+    th, td { padding: 2px 3px; }
+    tr { break-inside: avoid; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>本日の予約表</h1>
+  <input type="date" id="date" aria-label="営業日">
+  <div class="tools">
+    <label class="btn primary">ebicaのCSV/Excelを読み込む
+      <input type="file" id="file" accept=".csv,.txt,.xlsx,.xls" class="hidden">
+    </label>
+    <button id="addRow">＋ 予約を手入力</button>
+    <button id="settingsBtn">設定</button>
+    <button id="printBtn">印刷</button>
+    <button id="clearDay" class="danger">この日をクリア</button>
+  </div>
+</header>
+
+<main>
+  <!-- 列の対応づけ（読み込み時のみ表示） -->
+  <section id="mapPanel" class="panel hidden">
+    <h2>ebicaの列を確認してください</h2>
+    <p class="muted">自動で列を割り当てました。違っていたら選び直して「取り込む」を押してください。この対応は次回も使われます。</p>
+    <div id="mapGrid" class="map-grid"></div>
+    <div id="dateChoice" class="map-grid"></div>
+    <div class="preview" id="preview"></div>
+    <p>
+      <label><input type="checkbox" id="replaceRows" checked> 今の予約を置き換える（外すと追加）</label>
+    </p>
+    <button class="primary" id="doImport">取り込む</button>
+    <button id="cancelImport">やめる</button>
+  </section>
+
+  <!-- 設定 -->
+  <section id="settingsPanel" class="panel hidden no-print">
+    <h2>設定</h2>
+    <div class="info-grid">
+      <label>鍋のスープの種類（カンマ区切り）<input id="setSoups"></label>
+      <label>コースの候補（カンマ区切り）<input id="setCourses"></label>
+      <label>「2時間制」とみなす利用時間（分以下）<input id="setLimit" type="number" min="30" step="10"></label>
+    </div>
+    <p><button class="primary" id="saveSettings">保存</button> <button id="resetMapping">列の対応をリセット</button></p>
+  </section>
+
+  <!-- 本日の情報 -->
+  <section class="panel">
+    <h2>本日の情報</h2>
+    <div class="info-grid" id="info">
+      <label>本日のおすすめ①<input data-info="osusume1"></label>
+      <label>本日のおすすめ②<input data-info="osusume2"></label>
+      <label>本日のおすすめ③<input data-info="osusume3"></label>
+      <label>本日のジェラート<input data-info="gelato"></label>
+      <label>本日のワイン<input data-info="wine"></label>
+      <label>前菜<input data-info="zensai"></label>
+      <label>ねぎの産地<input data-info="negi" list="negiList"></label>
+      <label class="wide">メモ<textarea data-info="memo" rows="3"></textarea></label>
+    </div>
+    <datalist id="negiList"></datalist>
+  </section>
+
+  <!-- 予約一覧 -->
+  <section class="panel">
+    <h2>予約一覧</h2>
+    <div class="summary" id="summary"></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>予約時間</th><th>名前</th><th>人数</th><th>席番号</th>
+            <th>2時間制<br>（入替）</th><th style="width:10%">予約媒体</th>
+            <th style="width:16%">コース</th><th>飲み放題</th><th>鍋スープ</th>
+            <th style="width:12%">アレルギー</th><th style="width:18%">備考</th><th class="no-print"></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+  <datalist id="courseList"></datalist>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script>
+(() => {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+
+  // ---------- 保存 ----------
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+    del(k) { try { localStorage.removeItem(k); } catch {} },
+  };
+  const DEFAULT_SETTINGS = { soups: ['未定', '醤油', '味噌'], courses: ['フリー', 'Aコース', 'Bコース'], limit: 120 };
+  let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('ebica:settings', {}));
+
+  const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+  let currentDate = todayStr();
+  let day = loadDay(currentDate);
+
+  function loadDay(date) { return store.get('ebica:day:' + date, { rows: [], info: {} }); }
+  function saveDay() { store.set('ebica:day:' + currentDate, day); }
+
+  // ---------- 列の自動判定 ----------
+  const FIELDS = [
+    { key: 'date',   label: '予約日',     kw: ['予約日', '来店日', '利用日', '日付', '日時'] },
+    { key: 'end',    label: '終了時間',   kw: ['終了時間', '終了時刻', '退店', '終了'] },
+    { key: 'time',   label: '予約時間',   kw: ['来店時間', '来店時刻', '開始時間', '開始時刻', '予約時間', '時刻', '時間'] },
+    { key: 'name',   label: '名前',       kw: ['予約者名', 'お客様名', '顧客名', '氏名', '名前', 'お名前', '予約者'] },
+    { key: 'people', label: '人数',       kw: ['合計人数', '予約人数', '人数'] },
+    { key: 'seat',   label: '席番号',     kw: ['席番号', 'テーブル', '座席', '席', '卓'] },
+    { key: 'media',  label: '予約媒体',   kw: ['予約経路', '予約媒体', '媒体', '経路', '予約元', '受付方法', 'サイト'] },
+    { key: 'course', label: 'コース',     kw: ['コース', 'プラン', 'メニュー'] },
+    { key: 'note',   label: '備考・要望', kw: ['備考', '要望', 'メモ', '特記', 'コメント'] },
+    { key: 'note2',  label: '備考2（任意）', kw: ['店舗メモ', '社内メモ', 'お店メモ', '質問', '回答'] },
+  ];
+
+  function guessMapping(headers) {
+    const saved = store.get('ebica:mapping', null);
+    if (saved && Object.values(saved).every(h => !h || headers.includes(h))) return saved;
+    const used = new Set(); const map = {};
+    for (const f of FIELDS) {
+      map[f.key] = '';
+      outer: for (const k of f.kw) {
+        for (const h of headers) {
+          if (!used.has(h) && h.includes(k)) { map[f.key] = h; used.add(h); break outer; }
+        }
+      }
+    }
+    return map;
+  }
+
+  // ---------- ファイル読み込み ----------
+  function decodeText(buf) {
+    const utf = new TextDecoder('utf-8').decode(buf);
+    if (!utf.includes('�')) return utf.replace(/^﻿/, '');
+    try { return new TextDecoder('shift_jis').decode(buf); } catch { return utf; }
+  }
+  function parseCSV(text) {
+    const rows = []; let row = [], cell = '', q = false;
+    const delim = (text.split('\n')[0].split('\t').length > text.split('\n')[0].split(',').length) ? '\t' : ',';
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i+1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === delim) { row.push(cell); cell = ''; }
+      else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (c !== '\r') cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(r => r.some(c => String(c).trim() !== ''));
+  }
+  async function readFile(file) {
+    const buf = await file.arrayBuffer();
+    if (/\.xlsx?$/i.test(file.name)) {
+      if (!window.XLSX) throw new Error('Excel読み込み用ライブラリを読み込めませんでした。CSVで出力してください。');
+      const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      return XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+    }
+    return parseCSV(decodeText(buf));
+  }
+  function findHeaderRow(rows) {
+    const all = FIELDS.flatMap(f => f.kw);
+    let best = 0, bestScore = -1;
+    rows.slice(0, 15).forEach((r, i) => {
+      const s = r.filter(c => all.some(k => String(c).includes(k))).length;
+      if (s > bestScore) { best = i; bestScore = s; }
+    });
+    return best;
+  }
+
+  // ---------- 値の整形 ----------
+  const z2h = (s) => String(s ?? '').replace(/[０-９：／]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  function parseTime(s) {
+    const m = z2h(s).match(/(\d{1,2})\s*[:時]\s*(\d{2})?/);
+    return m ? `${m[1].padStart(2,'0')}:${(m[2] || '00')}` : '';
+  }
+  function parseDate(s) {
+    const t = z2h(s);
+    let m = t.match(/(\d{4})[\/\-年.](\d{1,2})[\/\-月.](\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+    m = t.match(/(\d{1,2})[\/月](\d{1,2})/);
+    if (m) return `${currentDate.slice(0,4)}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;
+    return '';
+  }
+  const toMin = (t) => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  function parsePeople(s) {
+    const t = z2h(s);
+    const nums = t.match(/\d+/g);
+    if (!nums) return '';
+    // 「大人2 子供1」のような形式は合計する
+    return /大人|子供|小人|幼児/.test(t) ? nums.reduce((a, b) => a + Number(b), 0) : Number(nums[0]);
+  }
+  function detectAllergy(text) {
+    if (!text) return { has: 'なし', detail: '' };
+    if (/アレルギー\s*[:：]?\s*(なし|無し|無|ない|特になし)/.test(text) && !/アレルギー\s*[:：]?\s*あり/.test(text)) return { has: 'なし', detail: '' };
+    const m = text.match(/[^。\n]*(アレルギー|アレルゲン|食べられない|苦手|抜き)[^。\n]*/);
+    return m ? { has: 'あり', detail: m[0].trim().slice(0, 60) } : { has: 'なし', detail: '' };
+  }
+  function detectSoup(text) {
+    for (const s of settings.soups) { if (s && s !== '未定' && text.includes(s)) return s; }
+    return settings.soups[0] || '';
+  }
+
+  function toRow(src, map) {
+    const g = (k) => map[k] ? String(src[map[k]] ?? '').trim() : '';
+    const course = g('course');
+    const note = [g('note'), g('note2')].filter(Boolean).join(' / ');
+    const all = `${course} ${note}`;
+    const time = parseTime(g('time'));
+    const end = parseTime(g('end'));
+    let twoHour = /2時間制|２時間制|120分|2h制/i.test(all);
+    if (!twoHour && time && end) { const d = toMin(end) - toMin(time); twoHour = d > 0 && d <= Number(settings.limit); }
+    const allergy = detectAllergy(note + ' ' + course);
+    return {
+      id: Math.random().toString(36).slice(2),
+      time, end, name: g('name').replace(/\s*様$/, ''), people: parsePeople(g('people')),
+      seat: g('seat'), twoHour, media: g('media'),
+      course: course || 'フリー',
+      nomihodai: /飲み放題|飲放|のみほうだい/.test(all),
+      soup: detectSoup(all),
+      allergy: allergy.has, allergyDetail: allergy.detail,
+      note,
+      _date: parseDate(g('date')),
+    };
+  }
+
+  // ---------- 読み込みフロー ----------
+  let pending = null;
+  $('#file').addEventListener('change', async (e) => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try {
+      const rows = await readFile(file);
+      if (rows.length < 2) throw new Error('データが見つかりませんでした。');
+      const hi = findHeaderRow(rows);
+      const headers = rows[hi].map((h, i) => String(h).trim() || `列${i+1}`);
+      const data = rows.slice(hi + 1).map(r => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ''])));
+      pending = { headers, data, map: guessMapping(headers) };
+      showMapping();
+    } catch (err) { alert('読み込みに失敗しました：' + err.message); }
+  });
+
+  function showMapping() {
+    const { headers, data, map } = pending;
+    const grid = $('#mapGrid'); grid.innerHTML = '';
+    for (const f of FIELDS) {
+      const lab = document.createElement('label'); lab.textContent = f.label;
+      const sel = document.createElement('select'); sel.dataset.key = f.key;
+      sel.append(new Option('（使わない）', ''));
+      headers.forEach(h => sel.append(new Option(h, h)));
+      sel.value = map[f.key] || '';
+      sel.addEventListener('change', () => { map[f.key] = sel.value; renderDateChoice(); renderPreview(); });
+      lab.append(sel); grid.append(lab);
+    }
+    renderDateChoice(); renderPreview();
+    $('#mapPanel').classList.remove('hidden');
+    $('#mapPanel').scrollIntoView({ behavior: 'smooth' });
+  }
+  function renderDateChoice() {
+    const box = $('#dateChoice'); box.innerHTML = '';
+    if (!pending.map.date) return;
+    const dates = [...new Set(pending.data.map(r => parseDate(r[pending.map.date])).filter(Boolean))].sort();
+    if (dates.length <= 1) return;
+    const lab = document.createElement('label'); lab.textContent = 'ファイルに複数の日付があります。取り込む日付：';
+    const sel = document.createElement('select'); sel.id = 'importDate';
+    dates.forEach(d => sel.append(new Option(d, d)));
+    sel.value = dates.includes(currentDate) ? currentDate : dates[0];
+    sel.addEventListener('change', renderPreview);
+    lab.append(sel); box.append(lab);
+  }
+  function candidateRows() {
+    let rows = pending.data.map(r => toRow(r, pending.map)).filter(r => r.name || r.time);
+    const sel = $('#importDate');
+    if (sel) rows = rows.filter(r => r._date === sel.value);
+    return rows;
+  }
+  function renderPreview() {
+    const rows = candidateRows().slice(0, 5);
+    $('#preview').innerHTML = `<p class="muted">プレビュー（先頭${rows.length}件 / 全${candidateRows().length}件）</p>` +
+      '<table><tr><th>時間</th><th>名前</th><th>人数</th><th>席</th><th>媒体</th><th>コース</th><th>アレルギー</th></tr>' +
+      rows.map(r => `<tr><td>${esc(r.time)}</td><td>${esc(r.name)}</td><td>${esc(r.people)}</td><td>${esc(r.seat)}</td><td>${esc(r.media)}</td><td>${esc(r.course)}</td><td>${esc(r.allergy)}</td></tr>`).join('') +
+      '</table>';
+  }
+  $('#doImport').addEventListener('click', () => {
+    const rows = candidateRows();
+    const sel = $('#importDate');
+    const target = sel ? sel.value : (rows.find(r => r._date)?._date || currentDate);
+    store.set('ebica:mapping', pending.map);
+    if (target !== currentDate) { switchDate(target); }
+    rows.forEach(r => delete r._date);
+    day.rows = $('#replaceRows').checked ? rows : day.rows.concat(rows);
+    saveDay(); pending = null;
+    $('#mapPanel').classList.add('hidden');
+    render();
+  });
+  $('#cancelImport').addEventListener('click', () => { pending = null; $('#mapPanel').classList.add('hidden'); });
+
+  // ---------- 表示 ----------
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+  function sortedRows() {
+    return day.rows.slice().sort((a, b) => (toMin(a.time) ?? 9999) - (toMin(b.time) ?? 9999));
+  }
+  function nextAtSeat(r) {
+    if (!r.seat || !r.time) return null;
+    const mine = toMin(r.time);
+    const seats = r.seat.split(/[,、・\/\s]+/).filter(Boolean);
+    return sortedRows().find(o => o.id !== r.id && o.time && toMin(o.time) > mine &&
+      o.seat && o.seat.split(/[,、・\/\s]+/).some(s => seats.includes(s))) || null;
+  }
+
+  function render() {
+    // 本日の情報
+    document.querySelectorAll('[data-info]').forEach(el => { el.value = day.info[el.dataset.info] || ''; });
+    const negiHist = store.get('ebica:negiHistory', []);
+    $('#negiList').innerHTML = negiHist.map(n => `<option value="${esc(n)}">`).join('');
+    $('#courseList').innerHTML = settings.courses.map(c => `<option value="${esc(c)}">`).join('');
+
+    // 集計
+    const rows = sortedRows();
+    const total = rows.reduce((a, r) => a + (Number(r.people) || 0), 0);
+    const allergyN = rows.filter(r => r.allergy === 'あり').length;
+    const nomiN = rows.filter(r => r.nomihodai).length;
+    const soupCount = {};
+    rows.forEach(r => { if (r.soup && r.soup !== '未定') soupCount[r.soup] = (soupCount[r.soup] || 0) + 1; });
+    $('#summary').innerHTML = [
+      `${rows.length}組`, `${total}名`, `2時間制 ${rows.filter(r => r.twoHour).length}組`,
+      `飲み放題 ${nomiN}組`, ...Object.entries(soupCount).map(([k, v]) => `${k} ${v}組`),
+    ].map(t => `<span class="chip">${esc(t)}</span>`).join('') +
+      (allergyN ? `<span class="chip badge">アレルギー ${allergyN}組</span>` : '');
+
+    // 予約行
+    const tb = $('#rows');
+    if (!rows.length) { tb.innerHTML = '<tr><td colspan="12" class="empty">ebicaのCSVを読み込むか、「＋ 予約を手入力」で追加してください。</td></tr>'; return; }
+    tb.innerHTML = rows.map(r => {
+      const nx = nextAtSeat(r);
+      const soupOpts = settings.soups.concat(settings.soups.includes(r.soup) || !r.soup ? [] : [r.soup]);
+      return `<tr data-id="${r.id}" class="${r.allergy === 'あり' ? 'allergy' : ''}">
+        <td class="w-time"><input data-f="time" value="${esc(r.time)}" class="w-time">${r.end ? `<div class="sub">〜${esc(r.end)}</div>` : ''}</td>
+        <td><input data-f="name" value="${esc(r.name)}"></td>
+        <td class="w-num"><input data-f="people" value="${esc(r.people)}" inputmode="numeric" class="w-num"></td>
+        <td class="w-seat"><input data-f="seat" value="${esc(r.seat)}" class="w-seat"></td>
+        <td class="c"><input type="checkbox" data-f="twoHour" ${r.twoHour ? 'checked' : ''} aria-label="2時間制">
+          ${nx ? `<div class="sub">次 ${esc(nx.time)} ${esc(nx.name)}</div>` : ''}</td>
+        <td><input data-f="media" value="${esc(r.media)}"></td>
+        <td><input data-f="course" value="${esc(r.course)}" list="courseList"></td>
+        <td class="c"><input type="checkbox" data-f="nomihodai" ${r.nomihodai ? 'checked' : ''} aria-label="飲み放題"></td>
+        <td><select data-f="soup">${soupOpts.map(s => `<option ${s === r.soup ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></td>
+        <td><select data-f="allergy"><option ${r.allergy !== 'あり' ? 'selected' : ''}>なし</option><option ${r.allergy === 'あり' ? 'selected' : ''}>あり</option></select>
+          <input data-f="allergyDetail" value="${esc(r.allergyDetail)}" placeholder="内容" class="${r.allergy === 'あり' ? '' : 'hidden'}"></td>
+        <td><input data-f="note" value="${esc(r.note)}"></td>
+        <td class="no-print"><button class="danger" data-del title="削除">×</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  // 表の編集（イベント委譲）
+  $('#rows').addEventListener('change', (e) => {
+    const el = e.target; const tr = el.closest('tr'); if (!tr || !el.dataset.f) return;
+    const r = day.rows.find(x => x.id === tr.dataset.id); if (!r) return;
+    let v = el.type === 'checkbox' ? el.checked : el.value;
+    if (el.dataset.f === 'time') v = parseTime(v) || v;
+    if (el.dataset.f === 'people') v = parsePeople(v);
+    r[el.dataset.f] = v;
+    saveDay(); render();
+  });
+  $('#rows').addEventListener('click', (e) => {
+    if (!e.target.matches('[data-del]')) return;
+    const id = e.target.closest('tr').dataset.id;
+    const r = day.rows.find(x => x.id === id);
+    if (!confirm(`${r?.name || 'この予約'} を削除しますか？`)) return;
+    day.rows = day.rows.filter(x => x.id !== id); saveDay(); render();
+  });
+  $('#addRow').addEventListener('click', () => {
+    day.rows.push({ id: Math.random().toString(36).slice(2), time: '', end: '', name: '', people: '', seat: '', twoHour: false,
+      media: '電話', course: 'フリー', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '' });
+    saveDay(); render();
+    const inputs = document.querySelectorAll('#rows input[data-f="time"]');
+    inputs[0]?.focus();
+  });
+
+  // 本日の情報
+  document.querySelectorAll('[data-info]').forEach(el => {
+    el.addEventListener('input', () => { day.info[el.dataset.info] = el.value; saveDay(); });
+  });
+  document.querySelector('[data-info="negi"]').addEventListener('change', (e) => {
+    const v = e.target.value.trim(); if (!v) return;
+    const h = store.get('ebica:negiHistory', []).filter(x => x !== v); h.unshift(v);
+    store.set('ebica:negiHistory', h.slice(0, 10));
+  });
+
+  // 日付
+  function switchDate(d) { currentDate = d; $('#date').value = d; day = loadDay(d); }
+  $('#date').value = currentDate;
+  $('#date').addEventListener('change', (e) => { if (e.target.value) { switchDate(e.target.value); render(); } });
+  $('#clearDay').addEventListener('click', () => {
+    if (!confirm(`${currentDate} の予約と本日の情報をすべて消しますか？`)) return;
+    store.del('ebica:day:' + currentDate); day = { rows: [], info: {} }; render();
+  });
+  $('#printBtn').addEventListener('click', () => window.print());
+
+  // 設定
+  $('#settingsBtn').addEventListener('click', () => {
+    $('#setSoups').value = settings.soups.join(',');
+    $('#setCourses').value = settings.courses.join(',');
+    $('#setLimit').value = settings.limit;
+    $('#settingsPanel').classList.toggle('hidden');
+  });
+  const splitList = (s) => s.split(/[,、]/).map(x => x.trim()).filter(Boolean);
+  $('#saveSettings').addEventListener('click', () => {
+    settings = { soups: splitList($('#setSoups').value), courses: splitList($('#setCourses').value), limit: Number($('#setLimit').value) || 120 };
+    store.set('ebica:settings', settings);
+    $('#settingsPanel').classList.add('hidden'); render();
+  });
+  $('#resetMapping').addEventListener('click', () => { store.del('ebica:mapping'); alert('列の対応をリセットしました。'); });
+
+  render();
+})();
+</script>
+</body>
+</html>
