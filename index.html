@@ -9,19 +9,19 @@
   :root {
     --bg: #f6f5f2; --panel: #ffffff; --ink: #1f1f1f; --muted: #6b6b6b;
     --line: #dddad3; --accent: #b4462b; --accent-ink: #ffffff;
-    --warn-bg: #fdecea; --warn-ink: #a12a1a; --ok-bg: #eef6ee; --chip: #efede8; --rule: #9a968d;
+    --warn-bg: #fdecea; --warn-ink: #a12a1a; --ok-bg: #eef6ee; --chip: #efede8; --rule: #9a968d; --pt-bg: #fff4c2;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #1b1a18; --panel: #252420; --ink: #ecebe7; --muted: #a7a49c;
       --line: #3c3a35; --accent: #e07a5f; --accent-ink: #1b1a18;
-      --warn-bg: #4a221c; --warn-ink: #ffb4a6; --ok-bg: #23331f; --chip: #2f2d29; --rule: #6b675f;
+      --warn-bg: #4a221c; --warn-ink: #ffb4a6; --ok-bg: #23331f; --chip: #2f2d29; --rule: #6b675f; --pt-bg: #4a3f12;
     }
   }
   :root[data-theme="dark"] {
     --bg: #1b1a18; --panel: #252420; --ink: #ecebe7; --muted: #a7a49c;
     --line: #3c3a35; --accent: #e07a5f; --accent-ink: #1b1a18;
-    --warn-bg: #4a221c; --warn-ink: #ffb4a6; --ok-bg: #23331f; --chip: #2f2d29; --rule: #6b675f;
+    --warn-bg: #4a221c; --warn-ink: #ffb4a6; --ok-bg: #23331f; --chip: #2f2d29; --rule: #6b675f; --pt-bg: #4a3f12;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
@@ -62,6 +62,8 @@
   .list-section { margin-bottom: 16px; }
   .list-section h2 { font-size: 15px; margin: 0 0 10px; }
   td.c { text-align: center; }
+  td.pt-on { background: var(--pt-bg); }
+  td.pt-on input[data-f="pointAmount"] { font-weight: 700; }
   td .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
   .info-table { min-width: 0; width: 100%; }
   .info-table th { width: 9em; white-space: normal; }
@@ -100,6 +102,7 @@
   #sheet .nw { white-space: nowrap; word-break: keep-all; }
   #sheet td .sub { font-size: 12px; }
   #sheet tr.allergy td { background: #ffd9d2; }
+  #sheet td.pt { background: #fff1b8; }
   #sheet .al { font-weight: 700; }
   .print-only { display: none; }
   @media print {
@@ -183,7 +186,7 @@
         <thead>
           <tr>
             <th>予約時間</th><th style="width:12%">名前</th><th>人数</th><th>席番号</th>
-            <th class="c">2時間制<br>（入替）</th><th style="width:10%">予約媒体</th>
+            <th class="c">2時間制<br>（入替）</th><th style="width:10%">予約媒体</th><th style="width:10%">ポイント</th>
             <th style="width:16%">コース</th><th class="c">飲み放題</th><th style="min-width:6.5em">鍋スープ</th>
             <th style="width:12%">アレルギー</th><th style="width:18%">備考</th><th class="no-print"></th>
           </tr>
@@ -193,6 +196,7 @@
     </div>
   </section>
   <datalist id="courseList"></datalist>
+  <datalist id="pointList"></datalist>
 </main>
 <div id="toast" hidden role="status"></div>
 
@@ -252,6 +256,8 @@
     { key: 'people', label: '人数',       kw: ['合計人数', '予約人数', '人数'] },
     { key: 'seat',   label: '席番号',     kw: ['席番号', 'テーブル', '座席', '席', '卓'] },
     { key: 'media',  label: '予約媒体',   kw: ['予約経路', '予約媒体', '媒体', '経路', '予約元', '受付方法', 'サイト'] },
+    { key: 'pointType', label: 'ポイントの種類', kw: ['ポイント種別', 'ポイント種類', 'ポイント名'] },
+    { key: 'point',  label: '利用ポイント', kw: ['利用ポイント', 'ポイント利用', '使用ポイント', 'ポイント数', 'ポイント'] },
     { key: 'course', label: 'コース',     kw: ['コース', 'プラン', 'メニュー'] },
     { key: 'note',   label: '備考・要望', kw: ['備考', '要望', 'メモ', '特記', 'コメント'] },
     { key: 'note2',  label: '備考2（任意）', kw: ['店舗メモ', '社内メモ', 'お店メモ', '質問', '回答'] },
@@ -361,6 +367,23 @@
     return hit || text;
   }
 
+  // ポイント利用：種類と数。列がなければ備考から「dポイント 500pt」のような書き方を拾う
+  const POINT_TYPES = ['Pontaポイント', 'dポイント', 'Vポイント', '楽天ポイント', 'PayPayポイント'];
+  function parsePoint(col, typeCol, text) {
+    const t = z2h(`${col} ${text}`);
+    let amount = '';
+    const n = z2h(col).replace(/,/g, '').match(/\d+/);
+    if (n) amount = Number(n[0]);
+    else { const m = t.replace(/,/g, '').match(/(\d+)\s*(pt|ポイント|ﾎﾟｲﾝﾄ)/i); if (m) amount = Number(m[1]); }
+    if (!amount) amount = '';
+    let type = typeCol;
+    if (!type) {
+      const m = t.match(/(Ponta|ポンタ|[dｄ]ポイント|[VＶTＴ]ポイント|楽天ポイント|PayPay\s*ポイント|食べログポイント|ホットペッパーポイント)/i);
+      if (m) type = /ponta|ポンタ/i.test(m[1]) ? 'Pontaポイント' : m[1].replace(/ｄ/, 'd');
+    }
+    return { pointType: (amount || type) ? (type || '') : '', pointAmount: amount };
+  }
+
   function toRow(src, map) {
     const g = (k) => map[k] ? String(src[map[k]] ?? '').trim() : '';
     const course = g('course');
@@ -371,10 +394,12 @@
     let twoHour = /2時間制|２時間制|120分|2h制/i.test(all);
     if (!twoHour && time && end) { const d = toMin(end) - toMin(time); twoHour = d > 0 && d <= Number(settings.limit); }
     const allergy = detectAllergy(note + ' ' + course);
+    const pt = parsePoint(g('point'), g('pointType'), note);
     return {
       id: Math.random().toString(36).slice(2),
       time, end, name: g('name').replace(/\s*様$/, ''), people: parsePeople(g('people')),
       seat: g('seat'), twoHour, media: g('media'),
+      pointType: pt.pointType, pointAmount: pt.pointAmount,
       course: matchCourse(course),
       nomihodai: /飲み放題|飲放|のみほうだい/.test(all),
       soup: detectSoup(all),
@@ -474,6 +499,7 @@
     document.querySelectorAll('[data-info]').forEach(el => { el.value = day.info[el.dataset.info] || ''; });
     const negiHist = store.get('ebica:negiHistory', []);
     $('#negiList').innerHTML = negiHist.map(n => `<option value="${esc(n)}">`).join('');
+    $('#pointList').innerHTML = POINT_TYPES.map(c => `<option value="${esc(c)}">`).join('');
     $('#courseList').innerHTML = settings.courses.map(c => `<option value="${esc(c)}">`).join('');
 
     // 集計
@@ -485,13 +511,13 @@
     rows.forEach(r => { if (r.soup && r.soup !== settings.soups[0]) soupCount[r.soup] = (soupCount[r.soup] || 0) + 1; });
     $('#summary').innerHTML = [
       `${rows.length}組`, `${total}名`, `2時間制 ${rows.filter(r => r.twoHour).length}組`,
-      `飲み放題 ${nomiN}組`, ...Object.entries(soupCount).map(([k, v]) => `${k} ${v}組`),
+      `飲み放題 ${nomiN}組`, `ポイント利用 ${rows.filter(r => r.pointType || r.pointAmount).length}組`, ...Object.entries(soupCount).map(([k, v]) => `${k} ${v}組`),
     ].map(t => `<span class="chip">${esc(t)}</span>`).join('') +
       (allergyN ? `<span class="chip badge">アレルギー ${allergyN}組</span>` : '');
 
     // 予約行
     const tb = $('#rows');
-    if (!rows.length) { tb.innerHTML = '<tr><td colspan="12" class="empty">ebicaのCSVを読み込むか、「＋ 予約を手入力」で追加してください。<br><button id="loadSample">サンプルの予約で試す</button></td></tr>'; return; }
+    if (!rows.length) { tb.innerHTML = '<tr><td colspan="13" class="empty">ebicaのCSVを読み込むか、「＋ 予約を手入力」で追加してください。<br><button id="loadSample">サンプルの予約で試す</button></td></tr>'; return; }
     tb.innerHTML = rows.map(r => {
       const nx = nextAtSeat(r);
       const soupOpts = settings.soups.concat(settings.soups.includes(r.soup) || !r.soup ? [] : [r.soup]);
@@ -503,6 +529,8 @@
         <td class="c"><input type="checkbox" data-f="twoHour" ${r.twoHour ? 'checked' : ''} aria-label="2時間制">
           ${nx ? `<div class="sub">次 ${esc(nx.time)} ${esc(nx.name)}</div>` : ''}</td>
         <td><input data-f="media" value="${esc(r.media)}"></td>
+        <td class="${r.pointType || r.pointAmount ? 'pt-on' : ''}"><input data-f="pointType" value="${esc(r.pointType)}" list="pointList" placeholder="種類" aria-label="ポイントの種類">
+          <input data-f="pointAmount" value="${esc(r.pointAmount)}" inputmode="numeric" placeholder="数" aria-label="ポイント数"></td>
         <td><input data-f="course" value="${esc(r.course)}" list="courseList"></td>
         <td class="c"><input type="checkbox" data-f="nomihodai" ${r.nomihodai ? 'checked' : ''} aria-label="飲み放題"></td>
         <td><select data-f="soup">${soupOpts.map(s => `<option ${s === r.soup ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></td>
@@ -521,6 +549,7 @@
     let v = el.type === 'checkbox' ? el.checked : el.value;
     if (el.dataset.f === 'time') v = parseTime(v) || v;
     if (el.dataset.f === 'people') v = parsePeople(v);
+    if (el.dataset.f === 'pointAmount') { const n = z2h(v).replace(/,/g, '').match(/\d+/); v = n ? Number(n[0]) : ''; }
     r[el.dataset.f] = v;
     saveDay(); render();
   });
@@ -532,7 +561,7 @@
   });
   $('#addRow').addEventListener('click', () => {
     day.rows.push({ id: Math.random().toString(36).slice(2), time: '', end: '', name: '', people: '', seat: '', twoHour: false,
-      media: '電話', course: 'フリー', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '' });
+      media: '電話', pointType: '', pointAmount: '', course: 'フリー', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '' });
     saveDay(); render();
     const inputs = document.querySelectorAll('#rows input[data-f="time"]');
     inputs[0]?.focus();
@@ -566,7 +595,9 @@
     const soupCount = {};
     rows.forEach(r => { if (r.soup && r.soup !== settings.soups[0]) soupCount[r.soup] = (soupCount[r.soup] || 0) + 1; });
     const al = rows.filter(r => r.allergy === 'あり').length;
+    const ptN = rows.filter(r => r.pointType || r.pointAmount).length;
     const sum = [`${rows.length}組 ${total}名`, `2時間制 ${rows.filter(r => r.twoHour).length}組`, `飲み放題 ${rows.filter(r => r.nomihodai).length}組`,
+      ...(ptN ? [`ポイント利用 ${ptN}組`] : []),
       ...Object.entries(soupCount).map(([k, v]) => `${k} ${v}組`), ...(al ? [`アレルギー ${al}組`] : [])];
     const v = (x) => esc(x || '');
     $('#sheet').innerHTML = `
@@ -578,15 +609,15 @@
         <tr><th>前菜</th><td>${v(info.zensai)}</td><th>ねぎの産地</th><td>${v(info.negi)}</td></tr>
         <tr><th>メモ</th><td colspan="3">${v(info.memo)}</td></tr>
       </table>
-      <table class="sh-list"><colgroup><col style="width:8%"><col style="width:15%"><col style="width:6%"><col style="width:6%">
-        <col style="width:7%"><col style="width:11%"><col style="width:14%"><col style="width:6%"><col style="width:9%"><col style="width:7%"><col></colgroup><thead><tr><th>時間</th><th>名前</th><th>人数</th><th>席</th><th>2時間<br>制</th><th>媒体</th>
+      <table class="sh-list"><colgroup><col style="width:8.5%"><col style="width:11.5%"><col style="width:5%"><col style="width:6%">
+        <col style="width:6%"><col style="width:10%"><col style="width:10%"><col style="width:12%"><col style="width:5%"><col style="width:8%"><col style="width:7%"><col></colgroup><thead><tr><th>時間</th><th>名前</th><th>人数</th><th>席</th><th>2時間<br>制</th><th>媒体</th><th>ポイント</th>
         <th>コース</th><th>飲み<br>放題</th><th>スープ</th><th>アレル<br>ギー</th><th>備考</th></tr></thead><tbody>
       ${rows.map(r => { const nx = nextAtSeat(r); return `<tr class="${r.allergy === 'あり' ? 'allergy' : ''}">
-        <td class="c">${esc(r.time)}${r.end ? `<div class="sub">〜${esc(r.end)}</div>` : ''}</td><td>${esc(r.name)}</td><td class="c">${esc(r.people)}</td>
+        <td class="c nw">${esc(r.time)}${r.end ? `<div class="sub">〜${esc(r.end)}</div>` : ''}</td><td>${esc(r.name)}</td><td class="c">${esc(r.people)}</td>
         <td class="c nw">${esc(r.seat)}</td><td class="c">${r.twoHour ? '○' : ''}${nx ? `<div class="sub">次${esc(nx.time)}</div>` : ''}</td>
-        <td>${esc(r.media)}</td><td>${esc(r.course)}</td><td class="c">${r.nomihodai ? '○' : ''}</td><td class="c nw">${esc(r.soup)}</td>
+        <td>${esc(r.media)}</td><td class="${r.pointType || r.pointAmount ? 'pt' : ''}">${r.pointType || r.pointAmount ? `${esc(r.pointType)}<div class="al">${r.pointAmount !== '' ? esc(Number(r.pointAmount).toLocaleString('ja-JP')) + 'pt' : ''}</div>` : ''}</td><td>${esc(r.course)}</td><td class="c">${r.nomihodai ? '○' : ''}</td><td class="c nw">${esc(r.soup)}</td>
         <td class="c">${r.allergy === 'あり' ? `<span class="al">あり</span>${r.allergyDetail ? `<div class="sub">${esc(r.allergyDetail)}</div>` : ''}` : 'なし'}</td><td>${esc(r.note)}</td></tr>`; }).join('')
-        || '<tr><td colspan="11" class="c">予約なし</td></tr>'}
+        || '<tr><td colspan="12" class="c">予約なし</td></tr>'}
       </tbody></table>`;
   }
   async function makePdf() {
@@ -621,9 +652,9 @@
   // サンプル（お試し用。名前に「サンプル」と付く）
   function loadSample() {
     const id = () => Math.random().toString(36).slice(2);
-    const base = { end: '', media: '電話', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '', twoHour: false };
+    const base = { end: '', media: '電話', pointType: '', pointAmount: '', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '', twoHour: false };
     day.rows = [
-      { ...base, id: id(), time: '17:30', end: '19:30', name: 'サンプル 山田', people: 4, seat: 'T1', twoHour: true, media: '食べログ', course: '鴨づくしもも', nomihodai: true, soup: '金' },
+      { ...base, id: id(), time: '17:30', end: '19:30', name: 'サンプル 山田', people: 4, seat: 'T1', twoHour: true, media: '食べログ', pointType: 'Vポイント', pointAmount: 500, course: '鴨づくしもも', nomihodai: true, soup: '金' },
       { ...base, id: id(), time: '18:00', name: 'サンプル 佐藤', people: 2, seat: 'C3', course: 'フリー', allergy: 'あり', allergyDetail: 'えび', note: 'えびアレルギーあり' },
       { ...base, id: id(), time: '19:00', end: '21:00', name: 'サンプル 鈴木', people: 3, seat: 'T2', twoHour: true, media: 'ホットペッパー', course: '極み食べ比べ', soup: '紅', note: '誕生日プレート' },
       { ...base, id: id(), time: '19:45', end: '21:45', name: 'サンプル 田中', people: 4, seat: 'T1', twoHour: true, media: 'Instagram', course: '火鍋', nomihodai: true },
