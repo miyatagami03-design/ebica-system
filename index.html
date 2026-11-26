@@ -165,7 +165,6 @@
   <!-- 本日の情報 -->
   <section class="panel">
     <h2>本日の情報</h2>
-    <p class="muted" id="carryNote" hidden></p>
     <table class="info-table" id="info">
       <tr><th><label for="iOsusume">本日のおすすめ</label></th>
           <td colspan="3"><textarea id="iOsusume" data-info="osusume" rows="3" placeholder="1行に1品"></textarea></td></tr>
@@ -521,9 +520,6 @@
   function render() {
     // 本日の情報
     document.querySelectorAll('[data-info]').forEach(el => { el.value = day.info[el.dataset.info] || ''; });
-    const note = $('#carryNote');
-    note.hidden = !(day.carried && day.carried.length);
-    if (!note.hidden) { const [, m, dd] = day.carriedFrom.split('-').map(Number); note.textContent = `おすすめ・ジェラート・ワイン・前菜・ねぎの産地は前の日（${m}/${dd}）と同じ内容を入れています。違うときだけ書き換えてください。`; }
     const negiHist = store.get('ebica:negiHistory', []);
     $('#negiList').innerHTML = negiHist.map(n => `<option value="${esc(n)}">`).join('');
     $('#pointList').innerHTML = POINT_TYPES.map(c => `<option value="${esc(c)}">`).join('');
@@ -597,7 +593,6 @@
   // 本日の情報
   document.querySelectorAll('[data-info]').forEach(el => {
     el.addEventListener('input', () => { day.info[el.dataset.info] = el.value; saveDay(); });
-    el.addEventListener('change', () => { day.carried = []; $('#carryNote').hidden = true; });
   });
   document.querySelector('[data-info="negi"]').addEventListener('change', (e) => {
     const v = e.target.value.trim(); if (!v) return;
