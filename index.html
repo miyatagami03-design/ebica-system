@@ -9,23 +9,23 @@
   :root {
     --bg: #f6f5f2; --panel: #ffffff; --ink: #1f1f1f; --muted: #6b6b6b;
     --line: #dddad3; --accent: #b4462b; --accent-ink: #ffffff;
-    --warn-bg: #fdecea; --warn-ink: #a12a1a; --ok-bg: #eef6ee; --chip: #f1eee8;
+    --warn-bg: #fdecea; --warn-ink: #a12a1a; --ok-bg: #eef6ee; --chip: #efede8; --rule: #9a968d;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
       --bg: #1b1a18; --panel: #252420; --ink: #ecebe7; --muted: #a7a49c;
       --line: #3c3a35; --accent: #e07a5f; --accent-ink: #1b1a18;
-      --warn-bg: #4a221c; --warn-ink: #ffb4a6; --ok-bg: #23331f; --chip: #2f2d29;
+      --warn-bg: #4a221c; --warn-ink: #ffb4a6; --ok-bg: #23331f; --chip: #2f2d29; --rule: #6b675f;
     }
   }
   :root[data-theme="dark"] {
     --bg: #1b1a18; --panel: #252420; --ink: #ecebe7; --muted: #a7a49c;
     --line: #3c3a35; --accent: #e07a5f; --accent-ink: #1b1a18;
-    --warn-bg: #4a221c; --warn-ink: #ffb4a6; --ok-bg: #23331f; --chip: #2f2d29;
+    --warn-bg: #4a221c; --warn-ink: #ffb4a6; --ok-bg: #23331f; --chip: #2f2d29; --rule: #6b675f;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
-    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif; font-size: 14px; }
+    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif; font-size: 16px; }
   header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding-block: 12px;
     padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
     background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -47,12 +47,13 @@
   .info-grid .span2 { grid-row: span 2; }
   .info-grid .span2 textarea { flex: 1; }
   .summary { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-  .chip { background: var(--chip); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 4px 12px; font-size: 15px; }
   .table-wrap { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; min-width: 1100px; }
-  th, td { border-bottom: 1px solid var(--line); padding: 6px 4px; vertical-align: middle; text-align: left; }
-  th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; border-bottom: 2px solid var(--ink); }
-  td input:not([type=checkbox]), td select { width: 100%; border: 1px solid transparent; background: transparent; border-radius: 4px; padding: 4px 4px; }
+  th, td { border: 1px solid var(--rule); padding: 6px 4px; vertical-align: middle; text-align: left; }
+  th { font-size: 14px; color: var(--ink); font-weight: 700; white-space: nowrap; background: var(--chip); }
+  td input[type=checkbox] { width: 20px; height: 20px; }
+  td input:not([type=checkbox]), td select { width: 100%; font-size: 16px; border: 1px solid transparent; background: transparent; border-radius: 4px; padding: 4px 4px; }
   td input:not([type=checkbox]):hover, td select:hover { background: var(--chip); }
   td input:not([type=checkbox]):focus, td select:focus { background: var(--panel); border-color: var(--accent); outline: none; }
   td select { appearance: none; -webkit-appearance: none; cursor: pointer; }
@@ -61,12 +62,17 @@
   .list-section { margin-bottom: 16px; }
   .list-section h2 { font-size: 15px; margin: 0 0 10px; }
   td.c { text-align: center; }
-  td .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  td .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .info-table { min-width: 0; width: 100%; }
+  .info-table th { width: 9em; white-space: normal; }
+  .info-table td { padding: 2px; }
+  .info-table input, .info-table textarea { width: 100%; border: 1px solid transparent; background: transparent; padding: 6px; font-size: 17px; resize: vertical; }
+  .info-table input:focus, .info-table textarea:focus { background: var(--panel); border-color: var(--accent); outline: none; }
   tr.allergy td { background: var(--warn-bg); }
-  .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--warn-bg); color: var(--warn-ink); }
+  .badge { display: inline-block; font-size: 15px; padding: 1px 6px; border-radius: 4px; background: var(--warn-bg); color: var(--warn-ink); }
   .w-time { width: 70px; } .w-num { width: 54px; } .w-seat { width: 70px; }
   th.c { text-align: center; }
-  .muted { color: var(--muted); font-size: 12px; }
+  .muted { color: var(--muted); font-size: 14px; }
   .hidden { display: none !important; }
   .map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 14px; margin: 8px 0; }
   .map-grid label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; }
@@ -77,25 +83,24 @@
   #toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
     background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 6px; font-size: 13px; z-index: 20; max-width: calc(100% - 32px); }
 
-  /* PDF用の用紙。色はテーマに関係なく白地に黒で固定 */
-  #sheet { position: fixed; left: -20000px; top: 0; width: 1123px; padding: 28px 32px; background: #ffffff; color: #111111;
-    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif; font-size: 13px; line-height: 1.45; }
-  #sheet .sh-head { display: flex; align-items: baseline; gap: 16px; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 10px; }
-  #sheet .sh-head h1 { font-size: 22px; margin: 0; }
-  #sheet .sh-sum { font-size: 13px; color: #333; }
-  #sheet .sh-info { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 6px 18px; margin-bottom: 12px; }
-  #sheet .sh-info div { min-width: 0; }
-  #sheet .sh-info b { display: block; font-size: 11px; color: #666; font-weight: 600; }
-  #sheet .sh-info .v { white-space: pre-wrap; font-size: 14px; }
-  #sheet .sh-info .memo { grid-column: 1 / -1; }
-  #sheet .sh-info .rec { grid-row: span 2; }
-  #sheet table { min-width: 0; width: 100%; border-collapse: collapse; }
-  #sheet th { color: #555; border-bottom: 2px solid #111; font-size: 11px; padding: 4px; }
-  #sheet td { border-bottom: 1px solid #bbb; padding: 5px 4px; font-size: 13px; }
-  #sheet td.c, #sheet th.c { text-align: center; }
-  #sheet td .sub { font-size: 10px; color: #666; }
-  #sheet tr.allergy td { background: #fde3df; }
-  #sheet .al { color: #a01c0c; font-weight: 700; }
+  /* PDF用の用紙（A4縦）。色はテーマに関係なく白地に黒で固定 */
+  #sheet { position: fixed; left: -20000px; top: 0; width: 760px; padding: 16px; background: #ffffff; color: #000000;
+    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif; font-size: 15px; line-height: 1.4; }
+  #sheet h1 { font-size: 26px; margin: 0 0 4px; }
+  #sheet .sh-sum { font-size: 16px; margin-bottom: 10px; }
+  #sheet table { min-width: 0; width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+  #sheet th, #sheet td { border: 1.5px solid #000; padding: 5px 6px; vertical-align: middle; text-align: left; }
+  #sheet th { background: #e6e6e6; font-weight: 700; white-space: nowrap; }
+  #sheet .sh-info th { width: 7.5em; }
+  #sheet .sh-info td { white-space: pre-wrap; font-size: 16px; }
+  #sheet .sh-list th { font-size: 13px; text-align: center; }
+  #sheet .c { text-align: center; }
+  #sheet .sh-list { table-layout: fixed; }
+  #sheet .sh-list td { word-break: break-all; }
+  #sheet .nw { white-space: nowrap; word-break: keep-all; }
+  #sheet td .sub { font-size: 12px; }
+  #sheet tr.allergy td { background: #ffd9d2; }
+  #sheet .al { font-weight: 700; }
   .print-only { display: none; }
   @media print {
     @page { size: A4 landscape; margin: 8mm; }
@@ -123,7 +128,7 @@
     </label>
     <button id="addRow">＋ 予約を手入力</button>
     <button id="settingsBtn">設定</button>
-    <button id="pdfBtn" class="primary">PDF出力（A4・1枚）</button>
+    <button id="pdfBtn" class="primary">PDF出力（A4縦・1枚）</button>
     <button id="clearDay" class="danger">この日をクリア</button>
   </div>
 </header>
@@ -157,14 +162,15 @@
   <!-- 本日の情報 -->
   <section class="panel">
     <h2>本日の情報</h2>
-    <div class="info-grid" id="info">
-      <label class="span2">本日のおすすめ<textarea data-info="osusume" rows="3" placeholder="1行に1品"></textarea></label>
-      <label>本日のジェラート<input data-info="gelato"></label>
-      <label>本日のワイン<input data-info="wine"></label>
-      <label>前菜<input data-info="zensai"></label>
-      <label>ねぎの産地<input data-info="negi" list="negiList"></label>
-      <label class="wide">メモ<textarea data-info="memo" rows="3"></textarea></label>
-    </div>
+    <table class="info-table" id="info">
+      <tr><th><label for="iOsusume">本日のおすすめ</label></th>
+          <td colspan="3"><textarea id="iOsusume" data-info="osusume" rows="3" placeholder="1行に1品"></textarea></td></tr>
+      <tr><th><label for="iGelato">本日のジェラート</label></th><td><input id="iGelato" data-info="gelato"></td>
+          <th><label for="iWine">本日のワイン</label></th><td><input id="iWine" data-info="wine"></td></tr>
+      <tr><th><label for="iZensai">前菜</label></th><td><input id="iZensai" data-info="zensai"></td>
+          <th><label for="iNegi">ねぎの産地</label></th><td><input id="iNegi" data-info="negi" list="negiList"></td></tr>
+      <tr><th><label for="iMemo">メモ</label></th><td colspan="3"><textarea id="iMemo" data-info="memo" rows="3"></textarea></td></tr>
+    </table>
     <datalist id="negiList"></datalist>
   </section>
 
@@ -559,35 +565,37 @@
     const total = rows.reduce((a, r) => a + (Number(r.people) || 0), 0);
     const soupCount = {};
     rows.forEach(r => { if (r.soup && r.soup !== settings.soups[0]) soupCount[r.soup] = (soupCount[r.soup] || 0) + 1; });
-    const sum = [`${rows.length}組 ${total}名`, `2時間制 ${rows.filter(r => r.twoHour).length}組`, `飲み放題 ${rows.filter(r => r.nomihodai).length}組`,
-      ...Object.entries(soupCount).map(([k, v]) => `${k} ${v}組`)];
     const al = rows.filter(r => r.allergy === 'あり').length;
-    const item = (label, v, cls = '') => `<div class="${cls}"><b>${label}</b><div class="v">${esc(v || '―')}</div></div>`;
+    const sum = [`${rows.length}組 ${total}名`, `2時間制 ${rows.filter(r => r.twoHour).length}組`, `飲み放題 ${rows.filter(r => r.nomihodai).length}組`,
+      ...Object.entries(soupCount).map(([k, v]) => `${k} ${v}組`), ...(al ? [`アレルギー ${al}組`] : [])];
+    const v = (x) => esc(x || '');
     $('#sheet').innerHTML = `
-      <div class="sh-head"><h1>${esc(jpDate(currentDate))}</h1>
-        <span class="sh-sum">${esc(sum.join('　/　'))}${al ? `　/　<span class="al">アレルギー ${al}組</span>` : ''}</span></div>
-      <div class="sh-info">
-        ${item('本日のおすすめ', info.osusume, 'rec')}${item('ジェラート', info.gelato)}${item('ワイン', info.wine)}${item('前菜', info.zensai)}
-        ${item('ねぎの産地', info.negi)}<div></div><div></div>
-        ${info.memo ? item('メモ', info.memo, 'memo') : ''}
-      </div>
-      <table><thead><tr><th>時間</th><th>名前</th><th class="c">人数</th><th>席</th><th class="c">2時間制</th><th>媒体</th>
-        <th>コース</th><th class="c">飲み放題</th><th>スープ</th><th>アレルギー</th><th>備考</th></tr></thead><tbody>
+      <h1>${esc(jpDate(currentDate))}</h1>
+      <div class="sh-sum">${esc(sum.join('　／　'))}</div>
+      <table class="sh-info">
+        <tr><th>本日のおすすめ</th><td colspan="3">${v(info.osusume)}</td></tr>
+        <tr><th>ジェラート</th><td>${v(info.gelato)}</td><th>ワイン</th><td>${v(info.wine)}</td></tr>
+        <tr><th>前菜</th><td>${v(info.zensai)}</td><th>ねぎの産地</th><td>${v(info.negi)}</td></tr>
+        <tr><th>メモ</th><td colspan="3">${v(info.memo)}</td></tr>
+      </table>
+      <table class="sh-list"><colgroup><col style="width:8%"><col style="width:15%"><col style="width:6%"><col style="width:6%">
+        <col style="width:7%"><col style="width:11%"><col style="width:14%"><col style="width:6%"><col style="width:9%"><col style="width:7%"><col></colgroup><thead><tr><th>時間</th><th>名前</th><th>人数</th><th>席</th><th>2時間<br>制</th><th>媒体</th>
+        <th>コース</th><th>飲み<br>放題</th><th>スープ</th><th>アレル<br>ギー</th><th>備考</th></tr></thead><tbody>
       ${rows.map(r => { const nx = nextAtSeat(r); return `<tr class="${r.allergy === 'あり' ? 'allergy' : ''}">
-        <td>${esc(r.time)}${r.end ? `<div class="sub">〜${esc(r.end)}</div>` : ''}</td><td>${esc(r.name)}</td><td class="c">${esc(r.people)}</td>
-        <td>${esc(r.seat)}</td><td class="c">${r.twoHour ? '○' : ''}${nx ? `<div class="sub">次 ${esc(nx.time)}</div>` : ''}</td>
-        <td>${esc(r.media)}</td><td>${esc(r.course)}</td><td class="c">${r.nomihodai ? '○' : ''}</td><td>${esc(r.soup)}</td>
-        <td>${r.allergy === 'あり' ? `<span class="al">あり</span> ${esc(r.allergyDetail)}` : 'なし'}</td><td>${esc(r.note)}</td></tr>`; }).join('')
-        || '<tr><td colspan="11" style="text-align:center;color:#666">予約なし</td></tr>'}
+        <td class="c">${esc(r.time)}${r.end ? `<div class="sub">〜${esc(r.end)}</div>` : ''}</td><td>${esc(r.name)}</td><td class="c">${esc(r.people)}</td>
+        <td class="c nw">${esc(r.seat)}</td><td class="c">${r.twoHour ? '○' : ''}${nx ? `<div class="sub">次${esc(nx.time)}</div>` : ''}</td>
+        <td>${esc(r.media)}</td><td>${esc(r.course)}</td><td class="c">${r.nomihodai ? '○' : ''}</td><td class="c nw">${esc(r.soup)}</td>
+        <td class="c">${r.allergy === 'あり' ? `<span class="al">あり</span>${r.allergyDetail ? `<div class="sub">${esc(r.allergyDetail)}</div>` : ''}` : 'なし'}</td><td>${esc(r.note)}</td></tr>`; }).join('')
+        || '<tr><td colspan="11" class="c">予約なし</td></tr>'}
       </tbody></table>`;
   }
   async function makePdf() {
     if (!window.html2canvas || !window.jspdf) throw new Error('PDF作成用のライブラリを読み込めませんでした。ネットにつながっているか確認してください。');
     buildSheet();
     const canvas = await html2canvas($('#sheet'), { scale: 2, backgroundColor: '#ffffff', logging: false });
-    const pdf = new jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    const pw = 297, ph = 210, m = 6;
-    // 縦横どちらもはみ出さない倍率で縮小 → 何組あっても1枚
+    const pdf = new jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pw = 210, ph = 297, m = 6;
+    // 縦横どちらもはみ出さない倍率で縮小 → 何組あっても1枚（A4縦）
     const k = Math.min((pw - m * 2) / canvas.width, (ph - m * 2) / canvas.height);
     const w = canvas.width * k, h = canvas.height * k;
     pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (pw - w) / 2, m, w, h);
