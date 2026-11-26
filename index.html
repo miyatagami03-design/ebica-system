@@ -170,7 +170,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
     del(k) { try { localStorage.removeItem(k); } catch {} },
   };
-  const DEFAULT_SETTINGS = { soups: ['未確定', '金', '紅'], courses: ['フリー', 'Aコース', 'Bコース'], limit: 120 };
+  const DEFAULT_SETTINGS = { soups: ['未確定', '金', '紅'], courses: ['フリー', 'もも', '食べ比べ', 'ロース', '鴨づくしもも', '鴨づくし食べ比べ', '鴨づくしロース', '極みもも', '極み食べ比べ', '極みロース', '火鍋'], limit: 120 };
   let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('ebica:settings', {}));
 
   const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
@@ -290,6 +290,14 @@
     return settings.soups[0] || '';
   }
 
+  // ebicaのコース名に候補名が含まれていれば候補名にそろえる（「鴨づくしもも」が「もも」にならないよう長い名前を優先）
+  function matchCourse(text) {
+    if (!text) return 'フリー';
+    const t = text.replace(/\s/g, '');
+    const hit = settings.courses.filter(c => c && t.includes(c.replace(/\s/g, ''))).sort((a, b) => b.length - a.length)[0];
+    return hit || text;
+  }
+
   function toRow(src, map) {
     const g = (k) => map[k] ? String(src[map[k]] ?? '').trim() : '';
     const course = g('course');
@@ -304,7 +312,7 @@
       id: Math.random().toString(36).slice(2),
       time, end, name: g('name').replace(/\s*様$/, ''), people: parsePeople(g('people')),
       seat: g('seat'), twoHour, media: g('media'),
-      course: course || 'フリー',
+      course: matchCourse(course),
       nomihodai: /飲み放題|飲放|のみほうだい/.test(all),
       soup: detectSoup(all),
       allergy: allergy.has, allergyDetail: allergy.detail,
