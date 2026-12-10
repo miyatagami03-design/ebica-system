@@ -783,7 +783,7 @@
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
   function jpDate(d) { const [y, m, dd] = d.split('-').map(Number); const w = WEEK[new Date(y, m - 1, dd).getDay()]; return `${y}年${m}月${dd}日（${w}）`; }
   // 開店17:00〜ラスト22:00。30分ごとの枠に予約を入れ、各枠に飛び込み用の空き行を残す
-  const SHEET_ROWS = 28; // 紙の予約一覧表と同じ行数（予約がこれより多い日だけ行を足して細くする）
+  const SHEET_ROWS = 25; // 予約一覧の行数（予約がこれより多い日だけ行を足して細くする）
   const SLOT_START = 17 * 60, SLOT_END = 21 * 60 + 30, SLOT_STEP = 30;
   // 予約を30分ごとの枠に入れ、全部で total 行になるよう空き行を配る。
   // 空き行はまず混む時間（18時台・19時台）から1行ずつ、残りも18・19時台に多めに。
@@ -881,7 +881,7 @@
   function renderSheet(rebuild = false) {
     const sheet = $('#sheet');
     if (rebuild) delete day.sheet;
-    if (day.sheet && day.sheet.v !== 2) delete day.sheet;
+    if (day.sheet && day.sheet.v !== 3) delete day.sheet;
     if (day.sheet) { sheet.innerHTML = day.sheet.html.replace('本日のオススメ3品', '本日のオススメ'); sheet.style.setProperty('--rowh', day.sheet.rowh); sheet.style.setProperty('--boxh', day.sheet.boxh); }
     else fitSheet();
     sheet.querySelectorAll('td, th, .box > div, .sh-title, .sh-date, .sh-notes span').forEach(el => el.setAttribute('contenteditable', 'true'));
@@ -889,7 +889,7 @@
   }
   function keepSheet() {
     const sheet = $('#sheet');
-    day.sheet = { v: 2, html: sheet.innerHTML, rowh: sheet.style.getPropertyValue('--rowh'), boxh: sheet.style.getPropertyValue('--boxh') };
+    day.sheet = { v: 3, html: sheet.innerHTML, rowh: sheet.style.getPropertyValue('--rowh'), boxh: sheet.style.getPropertyValue('--boxh') };
     saveDay();
   }
   $('#sheet').addEventListener('input', keepSheet);
