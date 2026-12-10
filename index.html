@@ -2,8 +2,16 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>本日の予約表</title>
+<!-- iPad のホーム画面に追加して使うための設定 -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="予約表">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#b4462b">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
 <style>
@@ -27,12 +35,12 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
     font-family: "Meiryo", "メイリオ", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; font-size: 16px; }
-  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding-block: 12px;
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding-top: calc(12px + env(safe-area-inset-top, 0px)); padding-bottom: 12px;
     padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
     background: var(--panel); border-bottom: 1px solid var(--line); }
   header h1 { font-size: 18px; margin: 0; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
-  button, .btn { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
+  button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
     background: var(--panel); color: var(--ink); cursor: pointer; }
   button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   button.danger { color: var(--warn-ink); }
@@ -51,6 +59,23 @@
   .chip { background: var(--chip); border-radius: 999px; padding: 4px 12px; font-size: 15px; }
   .table-wrap { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; min-width: 1100px; }
+  html { -webkit-text-size-adjust: 100%; }
+  button, input, select, textarea, label { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .table-wrap { -webkit-overflow-scrolling: touch; }
+  /* iPad など指で操作する画面：押す所を大きく */
+  @media (pointer: coarse) {
+    header button, header .btn, .panel button { min-height: 44px; padding: 8px 14px; }
+    td input:not([type=checkbox]), td select { min-height: 40px; }
+    td input[type=checkbox] { width: 28px; height: 28px; }
+    td button[data-del] { min-width: 44px; min-height: 44px; font-size: 20px; }
+    td input:not([type=checkbox]):hover, td select:hover { background: transparent; }
+  }
+  /* iPad用：できたPDFを共有・印刷する窓 */
+  #shareBox { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 30;
+    padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+  #shareBox[hidden] { display: none; }
+  #shareBox > div { background: var(--panel); color: var(--ink); border-radius: 10px; padding: 20px; max-width: 420px; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+  #shareBox button { min-height: 48px; font-size: 17px; }
   th, td { border: 1px solid var(--rule); padding: 6px 4px; vertical-align: middle; text-align: left; }
   th { font-size: 14px; color: var(--ink); font-weight: 700; white-space: nowrap; background: var(--chip); }
   td input[type=checkbox] { width: 20px; height: 20px; }
@@ -65,6 +90,7 @@
   td.c { text-align: center; }
   td.pt-on { background: var(--pt-bg); }
   td.pt-on input[data-f="pointAmount"] { font-weight: 700; }
+  td input.kana { font-size: 18px; font-weight: 700; }
   td .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
   .info-table { min-width: 0; width: 100%; }
   .info-table th { width: 9em; white-space: normal; }
@@ -178,7 +204,7 @@
       <table>
         <thead>
           <tr>
-            <th>来店時間</th><th>卓番</th><th style="width:11%">お名前</th><th>人数</th><th style="width:9%">媒体</th>
+            <th>来店時間</th><th>卓番</th><th style="width:11%">お名前<br><span class="muted">カタカナ苗字</span></th><th>人数</th><th style="width:9%">媒体</th>
             <th style="width:13%">コース</th><th class="c">飲み放題</th><th style="min-width:6.5em">鍋</th><th class="c">2時間制<br>（入替）</th>
             <th style="width:14%">備考</th><th style="width:10%">ポイント</th><th style="width:11%">アレルギー<br>苦手な食材</th><th class="no-print"></th>
           </tr>
@@ -205,6 +231,12 @@
   <datalist id="pointList"></datalist>
 </main>
 <div id="toast" hidden role="status"></div>
+<div id="shareBox" hidden><div>
+  <b>PDFができました</b>
+  <span class="muted">「共有・印刷」から、プリンターで印刷したり「ファイル」に保存したりできます。</span>
+  <button class="primary" id="shareGo">共有・印刷</button>
+  <button id="shareClose">閉じる</button>
+</div></div>
 
 <!-- PDF出力用の用紙（画面には出さない） -->
 <div id="sheet" aria-hidden="true"></div>
@@ -529,7 +561,7 @@
     const pt = parsePoint(g('point'), g('pointType'), note);
     return {
       id: Math.random().toString(36).slice(2),
-      time, end, name: g('name').replace(/\s*様$/, ''), kana: g('kana').replace(/\s*様$/, ''), people: parsePeople(g('people')),
+      time, end, name: g('name').replace(/\s*様$/, ''), kana: '', people: parsePeople(g('people')),
       seat: seatNo(g('seat')), twoHour, media: mediaName(g('media')),
       pointType: pt.pointType, pointAmount: pt.pointAmount,
       course: matchCourse(course),
@@ -538,6 +570,7 @@
       allergy: allergy.has, allergyDetail: allergy.detail,
       note,
       _date: parseDate(g('date')),
+      ...(() => { const k = g('kana').replace(/\s*様$/, ''); return { kana: k ? toKata(k.split(/[\s　]+/)[0]) : '' }; })(),
     };
   }
 
@@ -658,8 +691,8 @@
       return `<tr data-id="${r.id}" class="${r.allergy === 'あり' ? 'allergy' : ''}">
         <td class="w-time"><input data-f="time" value="${esc(r.time)}" class="w-time">${r.end ? `<div class="sub">〜${esc(r.end)}</div>` : ''}</td>
         <td class="w-seat"><input data-f="seat" value="${esc(r.seat)}" class="w-seat"></td>
-        <td><input data-f="name" value="${esc(r.name)}" aria-label="お名前">
-          <input data-f="kana" value="${esc(r.kana || '')}" placeholder="フリガナ" aria-label="フリガナ"></td>
+        <td><input data-f="kana" value="${esc(surname(r))}" placeholder="カナ苗字" aria-label="お名前（カタカナの苗字）" class="kana">
+          ${r.name && r.name !== surname(r) ? `<div class="sub">${esc(r.name)}</div>` : ''}</td>
         <td class="w-num"><input data-f="people" value="${esc(r.people)}" inputmode="numeric" class="w-num"></td>
         <td><input data-f="media" value="${esc(r.media)}"></td>
         <td><input data-f="course" value="${esc(r.course)}" list="courseList"></td>
@@ -685,6 +718,7 @@
     if (el.dataset.f === 'time') v = parseTime(v) || v;
     if (el.dataset.f === 'people') v = parsePeople(v);
     if (el.dataset.f === 'seat') v = seatNo(v);
+    if (el.dataset.f === 'kana') v = toKata(v.trim().split(/[\s　]+/)[0] || '');
     if (el.dataset.f === 'media') v = mediaName(v);
     if (el.dataset.f === 'pointAmount') { const n = z2h(v).replace(/,/g, '').match(/\d+/); v = n ? Number(n[0]) : ''; }
     r[el.dataset.f] = v;
@@ -802,7 +836,7 @@
     // 縦横どちらもはみ出さない倍率で縮小 → 何組あっても1枚（A4縦）
     const k = Math.min((pw - m * 2) / canvas.width, (ph - m * 2) / canvas.height);
     const w = canvas.width * k, h = canvas.height * k;
-    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (pw - w) / 2, m, w, h);
+    pdf.addImage(canvas, 'PNG', (pw - w) / 2, m, w, h, undefined, 'FAST'); // FAST＝圧縮してファイルを小さく
     return pdf;
   }
   $('#pdfBtn').addEventListener('click', async (e) => {
@@ -810,7 +844,12 @@
     const filename = `予約表_${currentDate}.pdf`;
     try {
       const pdf = await makePdf();
-      if (!embedded) { pdf.save(filename); toast('PDFを保存しました'); return; }
+      if (!embedded) {
+        // iPad・iPhone：共有シート（印刷・ファイルに保存）から使う。PDF作成に時間がかかるので、もう一度押してもらう
+        const file = new File([pdf.output('blob')], filename, { type: 'application/pdf' });
+        if (isIOS && navigator.canShare && navigator.canShare({ files: [file] })) { readyFile = file; $('#shareBox').hidden = false; return; }
+        pdf.save(filename); toast('PDFを保存しました'); return;
+      }
       // claude.ai で開いているときは保存の確認を経由する
       const dl = window.claude?.use ? await window.claude.use('downloads') : null;
       if (!dl) throw new Error('この画面ではファイルを保存できません。パソコンのブラウザで開いてください。');
@@ -821,6 +860,22 @@
       else toast('PDFを作れませんでした：' + (err?.message || err));
     } finally { btn.disabled = false; btn.textContent = label; }
   });
+
+  const isIOS = /iP(ad|hone|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let readyFile = null;
+  $('#shareGo').addEventListener('click', async () => {
+    if (!readyFile) return;
+    try { await navigator.share({ files: [readyFile], title: readyFile.name }); $('#shareBox').hidden = true; }
+    catch (err) { if (err?.name !== 'AbortError') toast('共有できませんでした：' + (err?.message || err)); }
+  });
+  $('#shareClose').addEventListener('click', () => { $('#shareBox').hidden = true; readyFile = null; });
+
+  // ホーム画面に追加したときにオフラインでも開けるように（https で開いたときだけ）
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !embedded) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  // 保存した予約が勝手に消されないようにお願いしておく
+  try { navigator.storage?.persist?.(); } catch {}
 
   // サンプル（お試し用。名前に「サンプル」と付く）
   function loadSample() {
