@@ -85,25 +85,36 @@
   #toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
     background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 6px; font-size: 13px; z-index: 20; max-width: calc(100% - 32px); }
 
-  /* PDF用の用紙（A4縦）。色はテーマに関係なく白地に黒で固定 */
-  #sheet { position: fixed; left: -20000px; top: 0; width: 760px; padding: 16px; background: #ffffff; color: #000000;
-    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif; font-size: 15px; line-height: 1.4; }
-  #sheet h1 { font-size: 26px; margin: 0 0 4px; }
-  #sheet .sh-sum { font-size: 16px; margin-bottom: 10px; }
-  #sheet table { min-width: 0; width: 100%; border-collapse: collapse; margin-bottom: 14px; }
-  #sheet th, #sheet td { border: 1.5px solid #000; padding: 5px 6px; vertical-align: middle; text-align: left; }
-  #sheet th { background: #e6e6e6; font-weight: 700; white-space: nowrap; }
-  #sheet .sh-info th { width: 7.5em; }
-  #sheet .sh-info td { white-space: pre-wrap; font-size: 16px; }
-  #sheet .sh-list th { font-size: 13px; text-align: center; }
+  /* PDF用の用紙（A4縦・紙の予約一覧表と同じ形）。テーマに関係なく白地に黒で固定 */
+  #sheet { position: fixed; left: -20000px; top: 0; width: 760px; height: 1075px; padding: 14px 16px; box-sizing: border-box;
+    display: flex; flex-direction: column; background: #ffffff; color: #000000;
+    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif; font-size: 13px; line-height: 1.3; }
+  #sheet * { color: #000000; }
+  #sheet .sh-title { text-align: center; font-size: 18px; font-weight: 700; letter-spacing: 0.2em; }
+  #sheet .sh-date { text-align: center; font-size: 24px; font-weight: 700; margin: 2px 0 4px; }
+  #sheet .sh-notes { display: flex; justify-content: space-between; align-items: flex-end; font-size: 11px; margin-bottom: 3px; }
+  #sheet .sh-notes .sum { font-size: 13px; font-weight: 700; }
+  #sheet table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; }
+  #sheet th, #sheet td { border: 1px solid #000; padding: 1px 4px; vertical-align: middle; text-align: left; background: #ffffff; }
+  #sheet th { font-size: 10.5px; font-weight: 700; text-align: center; line-height: 1.2; padding: 3px 2px; background: #eeeeee; }
+  #sheet .sh-list td { height: 27px; word-break: break-all; overflow: hidden; }
+  #sheet .sh-list tr.slot-top td { border-top: 2px solid #000; }
   #sheet .c { text-align: center; }
-  #sheet .sh-list { table-layout: fixed; }
-  #sheet .sh-list td { word-break: break-all; }
   #sheet .nw { white-space: nowrap; word-break: keep-all; }
-  #sheet td .sub { font-size: 12px; }
-  #sheet tr.allergy td { background: #ffd9d2; }
+  #sheet .time { font-size: 14px; font-weight: 700; text-align: center; white-space: nowrap; }
+  #sheet .time.ghost { color: #b5b5b5; font-weight: 400; font-size: 12px; }
+  #sheet .name { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: 14px; }
+  #sheet .name span:last-child { font-size: 10px; flex: none; }
+  #sheet .big { font-size: 14px; font-weight: 700; }
+  #sheet .small { font-size: 10.5px; line-height: 1.2; }
+  #sheet td.allergy { background: #ffd9d2; }
   #sheet td.pt { background: #fff1b8; }
-  #sheet .al { font-weight: 700; }
+  #sheet .sh-bottom { flex: 1; display: grid; grid-template-columns: 1fr 1.25fr; grid-template-rows: 1.3fr 0.7fr 1fr; margin-top: 8px;
+    border: 1px solid #000; }
+  #sheet .box { border: 1px solid #000; padding: 3px 6px; min-height: 0; overflow: hidden; }
+  #sheet .box b { display: block; font-size: 10.5px; font-weight: 700; }
+  #sheet .box div { white-space: pre-wrap; font-size: 14px; }
+  #sheet .box.memo { grid-row: span 2; }
   .print-only { display: none; }
   @media print {
     @page { size: A4 landscape; margin: 8mm; }
@@ -162,21 +173,6 @@
     <p><button class="primary" id="saveSettings">保存</button> <button id="resetMapping">列の対応をリセット</button></p>
   </section>
 
-  <!-- 本日の情報 -->
-  <section class="panel">
-    <h2>本日の情報</h2>
-    <table class="info-table" id="info">
-      <tr><th><label for="iOsusume">本日のおすすめ</label></th>
-          <td colspan="3"><textarea id="iOsusume" data-info="osusume" rows="3"></textarea></td></tr>
-      <tr><th><label for="iGelato">本日のジェラート</label></th><td><input id="iGelato" data-info="gelato"></td>
-          <th><label for="iWine">本日のワイン</label></th><td><input id="iWine" data-info="wine"></td></tr>
-      <tr><th><label for="iZensai">前菜</label></th><td><input id="iZensai" data-info="zensai"></td>
-          <th><label for="iNegi">ねぎの産地</label></th><td><input id="iNegi" data-info="negi" list="negiList"></td></tr>
-      <tr><th><label for="iMemo">メモ</label></th><td colspan="3"><textarea id="iMemo" data-info="memo" rows="3"></textarea></td></tr>
-    </table>
-    <datalist id="negiList"></datalist>
-  </section>
-
   <!-- 予約一覧 -->
   <section class="list-section">
     <h2>予約一覧</h2>
@@ -185,15 +181,28 @@
       <table>
         <thead>
           <tr>
-            <th>予約時間</th><th style="width:12%">名前</th><th>人数</th><th>席番号</th>
-            <th class="c">2時間制<br>（入替）</th><th style="width:10%">予約媒体</th><th style="width:10%">ポイント</th>
-            <th style="width:16%">コース</th><th class="c">飲み放題</th><th style="min-width:6.5em">鍋スープ</th>
-            <th style="width:12%">アレルギー</th><th style="width:18%">備考</th><th class="no-print"></th>
+            <th>来店時間</th><th>卓番</th><th style="width:11%">お名前</th><th>人数</th><th style="width:9%">媒体</th>
+            <th style="width:13%">コース</th><th class="c">飲み放題</th><th style="min-width:6.5em">鍋</th><th class="c">2時間制<br>（入替）</th>
+            <th style="width:14%">備考</th><th style="width:10%">ポイント</th><th style="width:11%">アレルギー<br>苦手な食材</th><th class="no-print"></th>
           </tr>
         </thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
+  </section>
+  <!-- 本日の情報（紙の表の下の欄と同じ） -->
+  <section class="panel">
+    <h2>本日の情報</h2>
+    <table class="info-table" id="info">
+      <tr><th><label for="iOsusume">本日のオススメ3品</label></th>
+          <td><textarea id="iOsusume" data-info="osusume" rows="3"></textarea></td>
+          <th><label for="iWine">本日のワイン</label></th><td><input id="iWine" data-info="wine"></td></tr>
+      <tr><th><label for="iNegi">本日のネギ</label></th><td><input id="iNegi" data-info="negi" list="negiList"></td>
+          <th><label for="iGelato">本日のジェラート</label></th><td><input id="iGelato" data-info="gelato"></td></tr>
+      <tr><th><label for="iZensai">本日の前菜</label></th><td><input id="iZensai" data-info="zensai"></td>
+          <th><label for="iMemo">その他<br>全体伝達・引継ぎ</label></th><td><textarea id="iMemo" data-info="memo" rows="3"></textarea></td></tr>
+    </table>
+    <datalist id="negiList"></datalist>
   </section>
   <datalist id="courseList"></datalist>
   <datalist id="pointList"></datalist>
@@ -546,20 +555,20 @@
       const soupOpts = settings.soups.concat(settings.soups.includes(r.soup) || !r.soup ? [] : [r.soup]);
       return `<tr data-id="${r.id}" class="${r.allergy === 'あり' ? 'allergy' : ''}">
         <td class="w-time"><input data-f="time" value="${esc(r.time)}" class="w-time">${r.end ? `<div class="sub">〜${esc(r.end)}</div>` : ''}</td>
+        <td class="w-seat"><input data-f="seat" value="${esc(r.seat)}" class="w-seat"></td>
         <td><input data-f="name" value="${esc(r.name)}"></td>
         <td class="w-num"><input data-f="people" value="${esc(r.people)}" inputmode="numeric" class="w-num"></td>
-        <td class="w-seat"><input data-f="seat" value="${esc(r.seat)}" class="w-seat"></td>
-        <td class="c"><input type="checkbox" data-f="twoHour" ${r.twoHour ? 'checked' : ''} aria-label="2時間制">
-          ${nx ? `<div class="sub">次 ${esc(nx.time)} ${esc(nx.name)}</div>` : ''}</td>
         <td><input data-f="media" value="${esc(r.media)}"></td>
-        <td class="${r.pointType || r.pointAmount ? 'pt-on' : ''}"><input data-f="pointType" value="${esc(r.pointType)}" list="pointList" placeholder="種類" aria-label="ポイントの種類">
-          <input data-f="pointAmount" value="${esc(r.pointAmount)}" inputmode="numeric" placeholder="数" aria-label="ポイント数"></td>
         <td><input data-f="course" value="${esc(r.course)}" list="courseList"></td>
         <td class="c"><input type="checkbox" data-f="nomihodai" ${r.nomihodai ? 'checked' : ''} aria-label="飲み放題"></td>
         <td><select data-f="soup">${soupOpts.map(s => `<option ${s === r.soup ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></td>
+        <td class="c"><input type="checkbox" data-f="twoHour" ${r.twoHour ? 'checked' : ''} aria-label="2時間制">
+          ${nx ? `<div class="sub">次 ${esc(nx.time)} ${esc(nx.name)}</div>` : ''}</td>
+        <td><input data-f="note" value="${esc(r.note)}"></td>
+        <td class="${r.pointType || r.pointAmount ? 'pt-on' : ''}"><input data-f="pointType" value="${esc(r.pointType)}" list="pointList" placeholder="種類" aria-label="ポイントの種類">
+          <input data-f="pointAmount" value="${esc(r.pointAmount)}" inputmode="numeric" placeholder="数" aria-label="ポイント数"></td>
         <td><select data-f="allergy"><option ${r.allergy !== 'あり' ? 'selected' : ''}>なし</option><option ${r.allergy === 'あり' ? 'selected' : ''}>あり</option></select>
           <input data-f="allergyDetail" value="${esc(r.allergyDetail)}" placeholder="内容" class="${r.allergy === 'あり' ? '' : 'hidden'}"></td>
-        <td><input data-f="note" value="${esc(r.note)}"></td>
         <td class="no-print"><button class="danger" data-del title="削除">×</button></td>
       </tr>`;
     }).join('');
@@ -609,39 +618,72 @@
       store.del('ebica:day:' + currentDate); day = loadDay(currentDate); render(); toast(`${currentDate} をクリアしました`);
     });
   });
-  // ---------- PDF出力（A4横・必ず1枚に収める） ----------
+  // ---------- PDF出力（A4縦・1枚） ----------
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
   function jpDate(d) { const [y, m, dd] = d.split('-').map(Number); const w = WEEK[new Date(y, m - 1, dd).getDay()]; return `${y}年${m}月${dd}日（${w}）`; }
+  // 開店17:00〜ラスト22:00。30分ごとの枠に予約を入れ、各枠に飛び込み用の空き行を残す
+  const SHEET_ROWS = 26;
+  const SLOT_START = 17 * 60, SLOT_END = 21 * 60 + 30, SLOT_STEP = 30;
+  function slotRows(rows) {
+    const slots = [];
+    for (let t = SLOT_START; t <= SLOT_END; t += SLOT_STEP) slots.push({ t, rows: [], blank: 1 });
+    for (const r of rows) {
+      const m = toMin(r.time);
+      const i = m == null ? slots.length - 1 : Math.min(slots.length - 1, Math.max(0, Math.floor((m - SLOT_START) / SLOT_STEP)));
+      slots[i].rows.push(r);
+    }
+    let left = SHEET_ROWS - slots.reduce((a, s) => a + s.rows.length + s.blank, 0);
+    for (let i = 0; left > 0; i = (i + 1) % slots.length, left--) slots[i].blank++;
+    return slots;
+  }
+  const hhmm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
   function buildSheet() {
     const rows = sortedRows(); const info = day.info;
     const total = rows.reduce((a, r) => a + (Number(r.people) || 0), 0);
-    const soupCount = {};
-    rows.forEach(r => { if (r.soup && r.soup !== settings.soups[0]) soupCount[r.soup] = (soupCount[r.soup] || 0) + 1; });
-    const al = rows.filter(r => r.allergy === 'あり').length;
-    const ptN = rows.filter(r => r.pointType || r.pointAmount).length;
-    const sum = [`${rows.length}組 ${total}名`, `2時間制 ${rows.filter(r => r.twoHour).length}組`, `飲み放題 ${rows.filter(r => r.nomihodai).length}組`,
-      ...(ptN ? [`ポイント利用 ${ptN}組`] : []),
-      ...Object.entries(soupCount).map(([k, v]) => `${k} ${v}組`), ...(al ? [`アレルギー ${al}組`] : [])];
-    const v = (x) => esc(x || '');
+    const [, mo, dd] = currentDate.split('-').map(Number);
+    const w = WEEK[new Date(currentDate + 'T00:00:00').getDay()];
+    const cell = (r, first) => {
+      const nx = nextAtSeat(r);
+      const memo = [
+        r.course ? `<span class="big">${esc(r.course)}</span>` : '',
+        r.nomihodai ? '飲み放題' : '',
+        `鍋：${esc(r.soup || '')}`,
+        r.twoHour ? `2時間制${nx ? `（次 ${esc(nx.time)}〜）` : ''}` : '',
+      ].filter(Boolean).map(x => `<span class="nw">${x}</span>`).join('　');
+      const pt = r.pointType || r.pointAmount;
+      return `<tr class="${first ? 'slot-top' : ''}">
+        <td class="time">${esc(r.time)}</td>
+        <td class="c nw big">${esc(r.seat)}</td>
+        <td><div class="name"><span>${esc(r.name)}</span><span>様</span></div></td>
+        <td class="c big">${esc(r.people)}</td>
+        <td class="small">${esc(r.media)}</td>
+        <td><div>${memo}</div>${r.note ? `<div class="small">${esc(r.note)}</div>` : ''}</td>
+        <td class="${pt ? 'pt' : ''} small">${pt ? `${esc(r.pointType)}<div class="big">${r.pointAmount !== '' ? esc(Number(r.pointAmount).toLocaleString('ja-JP')) + 'pt' : ''}</div>` : ''}</td>
+        <td class="${r.allergy === 'あり' ? 'allergy' : ''}">${r.allergy === 'あり' ? `<span class="big">あり</span> <span class="small">${esc(r.allergyDetail)}</span>` : ''}</td>
+        <td></td></tr>`;
+    };
+    const blank = (t, first) => `<tr class="${first ? 'slot-top' : ''}"><td class="time ghost">${first ? hhmm(t) : ''}</td><td></td>
+      <td><div class="name"><span></span><span>様</span></div></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
+    const body = slotRows(rows).map(s =>
+      s.rows.map((r, i) => cell(r, i === 0)).join('') +
+      Array.from({ length: s.blank }, (_, i) => blank(s.t, s.rows.length === 0 && i === 0)).join('')).join('');
+    const box = (label, v, cls = '') => `<div class="box ${cls}"><b>【${label}】</b><div>${esc(v || '')}</div></div>`;
     $('#sheet').innerHTML = `
-      <h1>${esc(jpDate(currentDate))}</h1>
-      <div class="sh-sum">${esc(sum.join('　／　'))}</div>
-      <table class="sh-info">
-        <tr><th>本日のおすすめ</th><td colspan="3">${v(info.osusume)}</td></tr>
-        <tr><th>ジェラート</th><td>${v(info.gelato)}</td><th>ワイン</th><td>${v(info.wine)}</td></tr>
-        <tr><th>前菜</th><td>${v(info.zensai)}</td><th>ねぎの産地</th><td>${v(info.negi)}</td></tr>
-        <tr><th>メモ</th><td colspan="3">${v(info.memo)}</td></tr>
-      </table>
-      <table class="sh-list"><colgroup><col style="width:8.5%"><col style="width:11.5%"><col style="width:5%"><col style="width:6%">
-        <col style="width:6%"><col style="width:10%"><col style="width:10%"><col style="width:12%"><col style="width:5%"><col style="width:8%"><col style="width:7%"><col></colgroup><thead><tr><th>時間</th><th>名前</th><th>人数</th><th>席</th><th>2時間<br>制</th><th>媒体</th><th>ポイント</th>
-        <th>コース</th><th>飲み<br>放題</th><th>スープ</th><th>アレル<br>ギー</th><th>備考</th></tr></thead><tbody>
-      ${rows.map(r => { const nx = nextAtSeat(r); return `<tr class="${r.allergy === 'あり' ? 'allergy' : ''}">
-        <td class="c nw">${esc(r.time)}${r.end ? `<div class="sub">〜${esc(r.end)}</div>` : ''}</td><td>${esc(r.name)}</td><td class="c">${esc(r.people)}</td>
-        <td class="c nw">${esc(r.seat)}</td><td class="c">${r.twoHour ? '○' : ''}${nx ? `<div class="sub">次${esc(nx.time)}</div>` : ''}</td>
-        <td>${esc(r.media)}</td><td class="${r.pointType || r.pointAmount ? 'pt' : ''}">${r.pointType || r.pointAmount ? `${esc(r.pointType)}<div class="al">${r.pointAmount !== '' ? esc(Number(r.pointAmount).toLocaleString('ja-JP')) + 'pt' : ''}</div>` : ''}</td><td>${esc(r.course)}</td><td class="c">${r.nomihodai ? '○' : ''}</td><td class="c nw">${esc(r.soup)}</td>
-        <td class="c">${r.allergy === 'あり' ? `<span class="al">あり</span>${r.allergyDetail ? `<div class="sub">${esc(r.allergyDetail)}</div>` : ''}` : 'なし'}</td><td>${esc(r.note)}</td></tr>`; }).join('')
-        || '<tr><td colspan="12" class="c">予約なし</td></tr>'}
-      </tbody></table>`;
+      <div class="sh-title">予約一覧表</div>
+      <div class="sh-date">${mo}月${dd}日（${w}）</div>
+      <div class="sh-notes"><span>困ったら1Fへ伝達</span><span class="sum">${rows.length}組 ${total}名</span><span>アレルギーはすぐ1Fへ伝達</span></div>
+      <table class="sh-list"><colgroup><col style="width:7.5%"><col style="width:6%"><col style="width:15.5%"><col style="width:5%"><col style="width:8.5%">
+        <col style="width:29%"><col style="width:9%"><col style="width:13%"><col style="width:6.5%"></colgroup>
+        <thead><tr><th>来店時間</th><th>卓番</th><th>お名前</th><th>人数</th><th>媒体</th><th>備考・鍋の種類・コース</th><th>ポイント</th><th>アレルギー<br>苦手な食材</th><th>会計</th></tr></thead>
+        <tbody>${body}</tbody></table>
+      <div class="sh-bottom">
+        ${box('本日のオススメ3品', info.osusume)}${box('本日のワイン', info.wine)}
+        ${box('本日のネギ', info.negi)}${box('その他　全体伝達・引継ぎ', info.memo, 'memo')}
+        ${box('本日の前菜', info.zensai)}
+      </div>`;
+    // ジェラートは右上の枠に一緒に入れる
+    const wineBox = $('#sheet').querySelectorAll('.box')[1];
+    wineBox.innerHTML = `<b>【本日のワイン】</b><div>${esc(info.wine || '')}</div><b style="margin-top:4px">【本日のジェラート】</b><div>${esc(info.gelato || '')}</div>`;
   }
   async function makePdf() {
     if (!window.html2canvas || !window.jspdf) throw new Error('PDF作成用のライブラリを読み込めませんでした。ネットにつながっているか確認してください。');
