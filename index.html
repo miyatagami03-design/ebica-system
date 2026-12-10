@@ -112,16 +112,12 @@
   #toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
     background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 6px; font-size: 13px; z-index: 40; max-width: calc(100% - 32px); }
 
-  /* 仕上がり確認（PDFと同じ表を画面に出して、字をタップで直せる） */
-  #pv { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 25; display: flex; flex-direction: column; }
-  #pv[hidden] { display: none; }
-  #pvBar { background: var(--panel); color: var(--ink); padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top, 0px));
-    display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
-  #pvBar button { min-height: 44px; font-size: 16px; }
-  #pvBar .muted { flex: 1 1 260px; font-size: 13px; }
-  #pvScroll { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 12px; }
-  #pvPage { width: 760px; margin: 0 auto; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
-  #pvPage #sheet { position: static; left: auto; }
+  /* 印刷用の表（PDFと同じ表を画面に出して、字をタップで直せる） */
+  .sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .sheet-tools .muted { flex: 1 1 260px; font-size: 13px; }
+  #sheetWrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  #sheetPage { width: 760px; margin: 0 auto; box-shadow: 0 1px 8px rgba(0,0,0,.35); }
+  #sheetPage #sheet { position: static; left: auto; }
   #sheet [contenteditable]:focus { outline: 2px solid #1a73e8; outline-offset: -2px; }
 
   /* PDF用の用紙（A4縦・紙の予約一覧表と同じ形）。テーマに関係なく白地に黒で固定 */
@@ -177,7 +173,7 @@
     </label>
     <button id="addRow">＋ 予約を手入力</button>
     <button id="settingsBtn">設定</button>
-    <button id="pdfBtn" class="primary">印刷用の表を確認・PDF保存</button>
+    <button id="pdfBtn" class="primary">PDFとして保存</button>
     <button id="clearDay" class="danger">この日をクリア</button>
   </div>
 </header>
@@ -239,6 +235,16 @@
     </table>
     <datalist id="negiList"></datalist>
   </section>
+  <!-- 印刷用の表（PDFと同じもの） -->
+  <section class="panel">
+    <h2>印刷用の表</h2>
+    <div class="sheet-tools">
+      <button class="primary" id="pvSave">PDFとして保存</button>
+      <button id="pvReset">直したところを元に戻す</button>
+      <span class="muted">PDFと同じ表です。おかしい所は字をタップしてそのまま直せます（直した内容はPDFにだけ入ります。上の予約や本日の情報を変えると作り直されます）。</span>
+    </div>
+    <div id="sheetWrap"><div id="sheetPage"><div id="sheet"></div></div></div>
+  </section>
   <datalist id="courseList"></datalist>
   <datalist id="pointList"></datalist>
 </main>
@@ -250,17 +256,7 @@
   <button id="shareClose">閉じる</button>
 </div></div>
 
-<div id="pv" hidden>
-  <div id="pvBar">
-    <button class="primary" id="pvSave">PDFとして保存</button>
-    <button id="pvReset">直したところを元に戻す</button>
-    <button id="pvClose">閉じる</button>
-    <span class="muted">PDFと同じ表です。おかしい所は字をタップしてそのまま直せます（直した内容はこのPDFにだけ入ります。閉じると元に戻ります）。</span>
-  </div>
-  <div id="pvScroll"><div id="pvPage"></div></div>
-</div>
-<!-- PDF出力用の用紙（確認画面を開いたときだけ画面に出す） -->
-<div id="sheet" aria-hidden="true"></div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js" defer></script>
@@ -656,7 +652,7 @@
     return {
       id: Math.random().toString(36).slice(2),
       time, end, name: cleanName(g('name')), kana: '', people: parsePeople(g('people')),
-      seat: seatNo(g('seat')), twoHour, media: mediaName(g('media'), all) || (/Web予約|ネット予約|WEB/i.test(all) ? 'Web' : (map.media ? '' : 'ebica')),
+      seat: seatNo(g('seat')), twoHour, media: mediaName(g('media'), all) || (map.media ? '' : 'ebica'),
       risotto: /リゾット/.test(all.replace(/\s/g, '')),
       pointType: pt.pointType, pointAmount: pt.pointAmount,
       course: matchCourse(course),
@@ -805,7 +801,7 @@
           <input data-f="allergyDetail" value="${esc(r.allergyDetail)}" placeholder="内容" class="${r.allergy === 'あり' ? '' : 'hidden'}"></td>
         <td class="no-print"><button class="danger" data-del title="削除">×</button></td>
       </tr>`;
-    }).join('');
+    }).join('');    renderSheet();
   }
 
   // 表の編集（イベント委譲）
@@ -838,7 +834,7 @@
 
   // 本日の情報
   document.querySelectorAll('[data-info]').forEach(el => {
-    el.addEventListener('input', () => { day.info[el.dataset.info] = el.value; saveDay(); });
+    el.addEventListener('input', () => { day.info[el.dataset.info] = el.value; saveDay(); renderSheetSoon(); });
   });
   document.querySelector('[data-info="negi"]').addEventListener('change', (e) => {
     const v = e.target.value.trim(); if (!v) return;
@@ -943,12 +939,12 @@
     // フォントの読み込みを待ってから画像にする
     try { await Promise.all([document.fonts.load('400 14px "BIZ UDPGothic"'), document.fonts.load('700 14px "BIZ UDPGothic"')]); await document.fonts.ready; } catch {}
     // 確認画面で直した表をそのまま使う。撮るときだけ画面の外（縮小なし）に出す
-    const sheet = $('#sheet'), page = $('#pvPage'), zoom = page.style.zoom;
+    const sheet = $('#sheet'), page = $('#sheetPage'), zoom = page.style.zoom;
     document.activeElement?.blur?.();
     page.style.zoom = ''; document.body.append(sheet);
     let canvas;
     try { canvas = await html2canvas(sheet, { scale: 2, backgroundColor: '#ffffff', logging: false }); }
-    finally { if (!$('#pv').hidden) { page.append(sheet); page.style.zoom = zoom; } }
+    finally { page.append(sheet); page.style.zoom = zoom; }
     const pdf = new jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pw = 210, ph = 297, m = 6;
     // 縦横どちらもはみ出さない倍率で縮小 → 何組あっても1枚（A4縦）
@@ -957,29 +953,21 @@
     pdf.addImage(canvas, 'PNG', (pw - w) / 2, m, w, h, undefined, 'FAST'); // FAST＝圧縮してファイルを小さく
     return pdf;
   }
-  // 「印刷用の表を確認」：PDFと同じ表を画面に出す。セルの字をタップで直せる
-  function openPreview() {
+  // 印刷用の表：PDFと同じ表を画面に出す。セルの字をタップで直せる
+  function renderSheet() {
     fitSheet();
-    const sheet = $('#sheet');
-    sheet.removeAttribute('aria-hidden');
-    sheet.querySelectorAll('td, th, .box > div, .sh-title, .sh-date, .sh-notes span').forEach(el => el.setAttribute('contenteditable', 'true'));
-    $('#pvPage').append(sheet);
-    $('#pv').hidden = false;
-    fitPreview();
+    $('#sheet').querySelectorAll('td, th, .box > div, .sh-title, .sh-date, .sh-notes span').forEach(el => el.setAttribute('contenteditable', 'true'));
+    fitSheetView();
   }
-  function fitPreview() {
-    const k = Math.min(1, ($('#pvScroll').clientWidth - 24) / 760);
-    $('#pvPage').style.zoom = k < 1 ? String(k) : '';
+  function fitSheetView() {
+    const k = Math.min(1, $('#sheetWrap').clientWidth / 770);
+    $('#sheetPage').style.zoom = k < 1 ? String(k) : '';
   }
-  function closePreview() {
-    const sheet = $('#sheet');
-    $('#pv').hidden = true; document.body.append(sheet);
-    sheet.setAttribute('aria-hidden', 'true');
-  }
-  window.addEventListener('resize', () => { if (!$('#pv').hidden) fitPreview(); });
-  $('#pdfBtn').addEventListener('click', openPreview);
-  $('#pvClose').addEventListener('click', closePreview);
-  $('#pvReset').addEventListener('click', () => openPreview());
+  let sheetTimer = null;
+  const renderSheetSoon = () => { clearTimeout(sheetTimer); sheetTimer = setTimeout(renderSheet, 400); };
+  window.addEventListener('resize', fitSheetView);
+  $('#pvReset').addEventListener('click', renderSheet);
+  $('#pdfBtn').addEventListener('click', () => $('#pvSave').click());
   $('#pvSave').addEventListener('click', async (e) => {
     const btn = e.currentTarget; btn.disabled = true; const label = btn.textContent; btn.textContent = '作成中…';
     const filename = `予約表_${currentDate}.pdf`;
