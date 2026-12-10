@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>予約表の更新履歴</title>
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1f1f1f; --muted: #6b6b6b;
+    --line: #dddad3; --accent: #b4462b; --accent-ink: #ffffff; --soft: #f1eee8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1a18; --panel: #252420; --ink: #ecebe7; --muted: #a7a49c;
+      --line: #3c3a35; --accent: #e07a5f; --accent-ink: #1b1a18; --soft: #2e2d28;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Meiryo", "メイリオ", "BIZ UDPGothic", "Hiragino Sans", sans-serif; font-size: 17px; line-height: 1.75; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: 10px 16px; padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; flex: 1; }
+  a.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 16px; border-radius: 6px;
+    background: var(--accent); color: var(--accent-ink); text-decoration: none; font-weight: 700; }
+  main { max-width: 820px; margin: 0 auto; padding: 16px; }
+  nav { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; margin-bottom: 20px; }
+  nav ol { margin: 0; padding-left: 1.4em; }
+  nav a { color: var(--ink); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 20px 16px; margin-bottom: 20px; }
+  h2 { font-size: 20px; margin: 14px 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+  h3 { font-size: 17px; margin: 18px 0 4px; }
+  ol.steps { padding-left: 0; list-style: none; counter-reset: st; margin: 8px 0; }
+  ol.steps > li { counter-increment: st; position: relative; padding: 10px 0 10px 48px; border-bottom: 1px solid var(--line); }
+  ol.steps > li:last-child { border-bottom: 0; }
+  ol.steps > li::before { content: counter(st); position: absolute; left: 0; top: 10px; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--ink); color: var(--bg); font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  ol.steps > li > b:first-child { display: block; font-size: 18px; }
+  .btnname { display: inline-block; border: 1px solid var(--line); background: var(--soft); border-radius: 4px; padding: 0 6px; font-weight: 700; white-space: nowrap; }
+  .note { background: var(--soft); border-radius: 6px; padding: 8px 12px; margin: 8px 0; font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 16px; }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); white-space: nowrap; }
+  td.code { font-weight: 700; white-space: nowrap; }
+  ul { padding-left: 1.3em; margin: 6px 0; }
+  .muted { color: var(--muted); font-size: 15px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>更新履歴</h1>
+  <a class="btn" href="./">予約表にもどる</a>
+</header>
+<main>
+  <p class="muted">今のバージョンは、予約表の画面左上「本日の予約表」の横に出ています。新しいものが上です。</p>
+
+  <section>
+    <h2>ver 1.1（2026/12/11）</h2>
+    <ul>
+      <li>「本日のジェラート」を、オススメと同じように改行して何品でも書けるようにした</li>
+      <li>画面左上にバージョンを表示するようにした</li>
+      <li>この更新履歴のページを追加した</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>ver 1.0（2026/12/11）</h2>
+    <h3>ebicaの実物のPDFに対応</h3>
+    <ul>
+      <li>終了時間（〜19:25）の行や、折り返したコース名を正しく読むようにした</li>
+      <li>ネット予約の「苦手な食材やアレルギー」の回答をアレルギー欄に出す（「いいえ」「なし」は出さない）</li>
+      <li>デザートプレートの質問に回答があれば、備考に「BDプレート:（回答）」と出す</li>
+      <li>同じ席に後の予約がある予約を「2h　次○○:○○」にする</li>
+      <li>電話・Web予約など、ebicaに直接入った予約の媒体は「ebica」、コース検討中は「F」にする</li>
+      <li>Google予約の「グーグル ヨヤク」は、本当の名前を使う</li>
+    </ul>
+    <h3>画面の作り</h3>
+    <ul>
+      <li>入力用の予約一覧の表をなくし、印刷用の表（PDFと同じもの）を画面に出して、字をタップして直せるようにした（自動で保存）</li>
+      <li>ebicaのPDFを選ぶと、列の確認画面を出さずにそのまま取り込むようにした</li>
+      <li>「本日のオススメ3品」を「本日のオススメ」にした</li>
+      <li>印刷用の表を25行固定にし、iPadで表が崩れる不具合を直した</li>
+      <li>アイコンをクリップボードのイラストにし、LINEで送ったときの説明文を直した</li>
+      <li>使い方のページを追加した</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>ver 0.2（2026/12/10）</h2>
+    <ul>
+      <li>PDFを、お店の紙の「予約一覧表」と同じ形（A4縦1枚・白黒・メイリオ）にした</li>
+      <li>17時〜21時半を30分ごとに区切り、飛び込み用の空き行を残す（18時台・19時台は多め）</li>
+      <li>ebicaのPDFから字を読み取って取り込めるようにした</li>
+      <li>お店の書き方にそろえた：卓番は数字だけ、名前はカタカナの苗字だけ、電話→TEL、コースの略し方（金比べ・（　　）比べ・F・FD・（リゾット）など）、2h欄、会計欄なし</li>
+      <li>備考はプレートのことだけ、アレルギーは中身だけ、ポイントは種類と数（0なら出さない）</li>
+      <li>iPadのホーム画面に追加して使えるようにした</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>ver 0.1（2026/11/26）</h2>
+    <ul>
+      <li>最初の版：ebicaの予約データから、その日の予約表を作る</li>
+      <li>鍋のスープ（未確定・金・紅）、お店のコース候補、飲み放題、アレルギー、ポイント利用の欄</li>
+      <li>本日のオススメ・ジェラート・ワイン・前菜・ネギは、前の日の内容を引き継ぐ</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

@@ -5,6 +5,7 @@ ebica から出力した予約データ（PDF / CSV / Excel）を読み込んで
 
 ## 使い方
 お店の人向けのくわしい説明は `help.html`（サイトの「使い方」ボタン）にあります。
+バージョンごとの更新内容は `history.html`（画面左上の ver を押す）に記録しています。直したときは `index.html` の `APP_VERSION` を上げて、`history.html` に書き足してください。
 
 1. 日付を選ぶ
 2. 「ebicaのPDF/CSVを読み込む」で ebica の出力ファイルを選ぶ

@@ -46,6 +46,7 @@
     background: var(--panel); border-bottom: 1px solid var(--line); }
   header h1 { font-size: 18px; margin: 0; }
   header .ver { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+  header a.ver { text-decoration: underline; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
   a.btn { text-decoration: none; }
   button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
@@ -174,7 +175,7 @@
 </head>
 <body>
 <header>
-  <h1>本日の予約表 <span class="ver" id="ver"></span></h1>
+  <h1>本日の予約表 <a class="ver" id="ver" href="https://miyatagami03-design.github.io/ebica-system/history.html" title="更新履歴"></a></h1>
   <input type="date" id="date" aria-label="営業日">
   <div class="tools">
     <label class="btn primary">ebicaのPDF/CSVを読み込む
@@ -258,7 +259,7 @@
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
-  // バージョン：直すたびに上げる（画面左上に表示。iPadで新しい版になったか確かめる用）
+  // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
   const APP_VERSION = 'ver 1.1（2026/12/11）';
   $('#ver').textContent = APP_VERSION;
 
