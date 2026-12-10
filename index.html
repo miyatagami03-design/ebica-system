@@ -110,7 +110,19 @@
   .empty { text-align: center; color: var(--muted); padding: 24px; }
   .empty button { margin-top: 8px; }
   #toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
-    background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 6px; font-size: 13px; z-index: 20; max-width: calc(100% - 32px); }
+    background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 6px; font-size: 13px; z-index: 40; max-width: calc(100% - 32px); }
+
+  /* 仕上がり確認（PDFと同じ表を画面に出して、字をタップで直せる） */
+  #pv { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 25; display: flex; flex-direction: column; }
+  #pv[hidden] { display: none; }
+  #pvBar { background: var(--panel); color: var(--ink); padding: 8px 12px; padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--line); }
+  #pvBar button { min-height: 44px; font-size: 16px; }
+  #pvBar .muted { flex: 1 1 260px; font-size: 13px; }
+  #pvScroll { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 12px; }
+  #pvPage { width: 760px; margin: 0 auto; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
+  #pvPage #sheet { position: static; left: auto; }
+  #sheet [contenteditable]:focus { outline: 2px solid #1a73e8; outline-offset: -2px; }
 
   /* PDF用の用紙（A4縦・紙の予約一覧表と同じ形）。テーマに関係なく白地に黒で固定 */
   #sheet { position: fixed; left: -20000px; top: 0; width: 760px; min-height: 1075px; padding: 14px 16px; box-sizing: border-box;
@@ -165,7 +177,7 @@
     </label>
     <button id="addRow">＋ 予約を手入力</button>
     <button id="settingsBtn">設定</button>
-    <button id="pdfBtn" class="primary">PDF出力（A4縦・1枚）</button>
+    <button id="pdfBtn" class="primary">印刷用の表を確認・PDF保存</button>
     <button id="clearDay" class="danger">この日をクリア</button>
   </div>
 </header>
@@ -238,7 +250,16 @@
   <button id="shareClose">閉じる</button>
 </div></div>
 
-<!-- PDF出力用の用紙（画面には出さない） -->
+<div id="pv" hidden>
+  <div id="pvBar">
+    <button class="primary" id="pvSave">PDFとして保存</button>
+    <button id="pvReset">直したところを元に戻す</button>
+    <button id="pvClose">閉じる</button>
+    <span class="muted">PDFと同じ表です。おかしい所は字をタップしてそのまま直せます（直した内容はこのPDFにだけ入ります。閉じると元に戻ります）。</span>
+  </div>
+  <div id="pvScroll"><div id="pvPage"></div></div>
+</div>
+<!-- PDF出力用の用紙（確認画面を開いたときだけ画面に出す） -->
 <div id="sheet" aria-hidden="true"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
@@ -425,9 +446,11 @@
         const sep = !cells[c] ? '' : (it.x0 - lastX[c] < it.size * 0.3 ? '' : ' ');
         cells[c] += sep + it.str; lastX[c] = it.x1;
       });
-      const startsNew = !cur || timeCol < 0 || /\d{1,2}\s*[:：時]\s*\d{0,2}/.test(z2h(cells[timeCol]));
+      // 「〜19:25」（終了時間）の行は新しい予約ではなく続き
+      const startsNew = !cur || timeCol < 0 || /^\d{1,2}\s*[:：時]/.test(z2h(cells[timeCol]).trim());
       if (startsNew) { cur = cells; out.push(cur); }
-      else cells.forEach((v, c) => { if (v) cur[c] = cur[c] ? cur[c] + ' ' + v : v; });
+      // コース名は枠の幅で折り返されているので、空白を入れずにつなぐ
+      else cells.forEach((v, c) => { if (v) cur[c] = cur[c] ? cur[c] + (/コース|プラン/.test(headers[c]) ? '' : ' ') + v : v; });
     }
     return { rows: out, docDate: findDocDate(lines.slice(0, hi)) };
   }
@@ -480,26 +503,28 @@
     // 「大人2 子供1」のような形式は合計する
     return /大人|子供|小人|幼児/.test(t) ? nums.reduce((a, b) => a + Number(b), 0) : Number(nums[0]);
   }
-  // アレルギー：「あり/なし」と中身（えび・いくら トマト など）
+  // ネット予約の「質問: … 回答: …」を取り出す
+  const QA_RE = /質問\s*[:：]\s*([^]*?)\s*回答\s*[:：]\s*([^]*?)(?=\s*質問\s*[:：]|\s+\/\s|$)/g;
+  const parseQA = (t) => [...String(t || '').matchAll(QA_RE)].map(m => ({ q: m[1].trim(), a: m[2].trim() }));
+  const stripQA = (t) => String(t || '').replace(QA_RE, ' ').replace(/質問と回答\s*[:：]?/g, ' ');
+  // 「いいえ」「なし」など、中身のない答え
+  const emptyAns = (a) => { const v = String(a || '').replace(/[\s。、.,!！]/g, ''); return !v || /^(なし|無し|ナシ|ない|無い|無|いいえ|特になし|特に無し|特にない|特にありません|ありません|大丈夫です?|no|none|-|ー|－)$/i.test(v); };
+  // アレルギー：中身（いくら、トマト など）。「いいえ」「なし」なら何も出さない
   function detectAllergy(text) {
-    const t = String(text || '');
-    if (!/アレルギ|アレルゲン|苦手|食べられない|抜き/.test(t)) return { has: 'なし', detail: '' };
-    if (/アレルギー\s*[:：は]?\s*(なし|無し|無|ない|特になし)/.test(t) && !/アレルギー\s*[:：]?\s*あり/.test(t) && !/●アレルギー/.test(t)) return { has: 'なし', detail: '' };
+    const qa = parseQA(text);
     const found = [];
+    for (const { q, a } of qa) if (/アレルギ|苦手|食べられない/.test(q) && !emptyAns(a)) found.push(/^(はい|あり|有り?)$/.test(a) ? '要確認' : a);
+    // 質問文と「●アレルギー」の印、「アレルギー無し」を除いて、電話予約のメモなどから探す
+    const t = stripQA(text).replace(/●\S+/g, ' ').replace(/アレルギー\s*[:：は]?\s*(なし|無し|無|ない|特になし)/g, ' ');
     // 「えびアレルギー」「えび・かにアレルギー」
     for (const m of t.matchAll(/([^\s、。:：●【】()（）]{1,12}?)(?:の)?アレルギー/g)) if (!/^(食物|軽い|重い|あり|ご|お)$/.test(m[1])) found.push(m[1]);
     // 「アレルギー：えび、かに」「アレルギーはえび」
     for (const m of t.matchAll(/アレルギー\s*(?:[:：]|は)\s*([^\s。●]{1,20})/g)) if (!/^(あり|なし|無し|特になし|有|無)$/.test(m[1])) found.push(m[1]);
     // 「〇〇抜き」「〇〇が苦手」「〇〇が食べられない」
-    for (const m of t.matchAll(/([^\s、。:：●【】]{1,10})(?:抜き|が苦手|は苦手|が食べられない|は食べられない|NG)/g)) found.push(m[1]);
-    // ネット予約の質問の答え（●アレルギーの印があるとき）：「回答:いくら トマト」
-    if (/●アレルギー|アレルギー.*質問|質問.*アレルギー/.test(t) && !found.length) {
-      for (const m of t.matchAll(/回答\s*[:：]\s*([^:：●]*?)(?=\s*(?:回答|質問)\s*[:：]|$)/g)) {
-        const v = m[1].trim();
-        if (v && !/プレート|メッセージ|誕生|記念|お祝い|「|なし|無し|特になし|^ない$/.test(v)) found.push(v);
-      }
-    }
-    return { has: 'あり', detail: [...new Set(found)].join('、').slice(0, 40) };
+    for (const m of t.matchAll(/([^\s、。:：●【】]{1,10})(?:抜き|が苦手|は苦手|が食べられない|は食べられない)/g)) found.push(m[1]);
+    for (const m of t.matchAll(/([^\s、。:：●【】A-Za-z]{1,10})\s*NG(?![A-Za-z])/g)) found.push(m[1]);
+    const has = found.length || /アレルギー\s*[:：]?\s*(あり|有)/.test(t);
+    return { has: has ? 'あり' : 'なし', detail: [...new Set(found)].join('、').slice(0, 40) };
   }
   function detectSoup(text) {
     // 先頭は「未確定」扱い。「金曜」「料金」などに反応しないよう、スープ・鍋の近くに書かれたものだけ拾う
@@ -580,16 +605,19 @@
   // PDFの備考：誕生日・記念日・プレートなど、お店が準備することだけ残す
   const NOTE_KEEP = /プレート/;
   function sheetNote(note) {
-    let t = String(note || '');
-    // ネット予約の質問文（答えがないもの）と決まり文句を消す
-    t = t.replace(/質問と回答\s*[:：]?/g, ' ').replace(/質問\s*[:：][^]*?(?=回答\s*[:：]|$)/g, ' ').replace(/回答\s*[:：]/g, ' ');
+    const out = [];
+    // ネット予約の「メッセージ付きデザートプレート」の質問に答えがあれば「BDプレート:（答え）」
+    for (const { q, a } of parseQA(note)) if (/プレート/.test(q) && !emptyAns(a)) out.push(`BDプレート:${a}`);
+    let t = stripQA(note);
     t = t.replace(/予約No\s*[:：]\s*\S+/g, ' ').replace(/プラン(名|料金)\s*[:：][^●]*?(?=\s\S+\s*[:：]|$)/g, ' ');
-    const out = t.split(/[\s\/／。、,，●]+/).filter(x => x && NOTE_KEEP.test(x) && !/備考欄|ご希望のメッセージ|メッセージ付き|円/.test(x));
-    if (!out.length) return '';
-    // プレートに書くメッセージ（「ハッピーバースデー」など）も添える
-    const msg = (t.match(/[「『][^」』]{1,30}[」』]/g) || []);
-    const joined = out.join(' ');
-    return [...new Set([...out, ...msg.filter(m => !joined.includes(m))])].join(' ');
+    const words = t.split(/[\s\/／。、,，●]+/).filter(x => x && NOTE_KEEP.test(x) && !/備考欄|ご希望のメッセージ|メッセージ付き|円/.test(x));
+    if (words.length) {
+      // プレートに書くメッセージ（「ハッピーバースデー」など）も添える
+      const msg = (t.match(/[「『][^」』]{1,30}[」』]/g) || []);
+      const joined = words.join(' ');
+      out.push(...words, ...msg.filter(m => !joined.includes(m)));
+    }
+    return [...new Set(out)].join(' ');
   }
   function courseCode(r) {
     const c = String(r.course || '').replace(/\s/g, '');
@@ -602,24 +630,34 @@
     return prefix + soup + base + risotto;
   }
 
+  // 名前：電話番号と「様」を除く。Googleの「グーグル ヨヤク 様」は次に書かれた本当の名前を使う
+  function cleanName(v) {
+    const t = z2h(v).replace(/\+?\d[\d\-\s]{5,}\d/g, ' ').replace(/(^|\s)\d{1,5}(?=\s|$)/g, ' ');
+    const names = t.split(/\s*様\s*/).map(x => x.trim()).filter(Boolean);
+    const real = names.find(x => !/グーグル\s*ヨヤク|予約者/.test(x));
+    return (real || names[0] || '').replace(/\s+/g, ' ');
+  }
   function toRow(src, map) {
     const g = (k) => map[k] ? String(src[map[k]] ?? '').trim() : '';
     const note = [g('note'), g('note2')].filter(Boolean).join(' / ');
     // コース：コースの列がなければ、ネット予約の「プラン名:」から
     const plan = (note.match(/プラン名\s*[:：]\s*(.+?)(?=\s*プラン料金|\s*質問|\s*\S+\s*[:：]|$)/) || [])[1] || '';
-    const course = [g('course'), plan].filter(Boolean).join(' ');
+    // コース欄の「2」「9500」「8000円」（数や値段）は除く
+    const courseCol = g('course').replace(/\s*[\d,，]+\s*円?\s*/g, ' ').trim();
+    const course = [courseCol, plan].filter(Boolean).join(' ') || (/コース(検討中|未定|未確定)/.test(note) ? '検討中' : '');
     const all = `${course} ${note} ${g('name')} ${g('media')}`;
     const time = parseTime(g('time'));
-    const end = parseTime(g('end'));
-    let twoHour = /2時間制|２時間制|120分|2h制/i.test(all);
-    if (!twoHour && time && end) { const d = toMin(end) - toMin(time); twoHour = d > 0 && d <= Number(settings.limit); }
-    const allergy = detectAllergy(note + ' ' + course);
+    // 終了時間：列がなければ時間欄の「〜19:25」から
+    const end = parseTime(g('end')) || parseTime((z2h(g('time')).match(/[〜~～\-ー]\s*(\d{1,2}\s*[:時]\s*\d{0,2})/) || [])[1] || '');
+    // 2時間制：はっきり書いてあるとき。ないときは取り込み時に同じ席の後の予約（入替）を見る
+    const twoHour = /2時間制|２時間制|120分制|2h制/i.test(stripQA(all));
+    const allergy = detectAllergy(note);
     const pt = parsePoint(g('point'), g('pointType'), note);
     return {
       id: Math.random().toString(36).slice(2),
-      time, end, name: g('name').replace(/\s*様$/, '').replace(/[\d\-]{6,}/g, '').trim(), kana: '', people: parsePeople(g('people')),
-      seat: seatNo(g('seat')), twoHour, media: mediaName(g('media'), all),
-      risotto: /リゾット/.test(all),
+      time, end, name: cleanName(g('name')), kana: '', people: parsePeople(g('people')),
+      seat: seatNo(g('seat')), twoHour, media: mediaName(g('media'), all) || (/Web予約|ネット予約|WEB/i.test(all) ? 'Web' : (map.media ? '' : 'TEL')),
+      risotto: /リゾット/.test(all.replace(/\s/g, '')),
       pointType: pt.pointType, pointAmount: pt.pointAmount,
       course: matchCourse(course),
       nomihodai: /飲み放題|飲放|のみほうだい/.test(all),
@@ -627,7 +665,7 @@
       allergy: allergy.has, allergyDetail: allergy.detail,
       note,
       _date: parseDate(g('date')),
-      ...(() => { const k = g('kana').replace(/\s*様$/, '').replace(/[\d\-]{6,}/g, '').trim(); return { kana: k && !notName(k) ? toKata(k.split(/[\s　]+/)[0]) : '' }; })(),
+      ...(() => { const k = cleanName(g('kana')); return { kana: k && !notName(k) ? toKata(k.split(/[\s　]+/)[0]) : '' }; })(),
     };
   }
 
@@ -698,6 +736,8 @@
     if (target !== currentDate) { switchDate(target); }
     rows.forEach(r => delete r._date);
     day.rows = $('#replaceRows').checked ? rows : day.rows.concat(rows);
+    // 同じ席に後の予約がある（入替がある）予約は2時間制にする
+    for (const r of rows) if (!r.twoHour && r.seat && r.time && day.rows.some(o => o !== r && o.seat === r.seat && toMin(o.time) > toMin(r.time))) r.twoHour = true;
     saveDay(); pending = null;
     $('#mapPanel').classList.add('hidden');
     render();
@@ -886,7 +926,7 @@
       <div class="sh-date">${mo}月${dd}日（${w}）</div>
       <div class="sh-notes"><span>困ったら1Fへ伝達</span><span class="sum">${rows.length}組 ${total}名</span><span>アレルギーはすぐ1Fへ伝達</span></div>
       <table class="sh-list"><colgroup><col style="width:7.5%"><col style="width:5%"><col style="width:13.5%"><col style="width:5%"><col style="width:8%">
-        <col style="width:33%"><col style="width:5.5%"><col style="width:9.5%"><col style="width:13%"></colgroup>
+        <col style="width:31%"><col style="width:7.5%"><col style="width:9.5%"><col style="width:13%"></colgroup>
         <thead><tr><th>来店時間</th><th>卓番</th><th>お名前</th><th>人数</th><th>媒体</th><th>備考・鍋の種類・コース</th><th>2h</th><th>ポイント</th><th>アレルギー<br>苦手な食材</th></tr></thead>
         <tbody>${body}</tbody></table>
       <div class="sh-bottom">
@@ -900,10 +940,15 @@
   }
   async function makePdf() {
     if (!window.html2canvas || !window.jspdf) throw new Error('PDF作成用のライブラリを読み込めませんでした。ネットにつながっているか確認してください。');
-    fitSheet();
     // フォントの読み込みを待ってから画像にする
     try { await Promise.all([document.fonts.load('400 14px "BIZ UDPGothic"'), document.fonts.load('700 14px "BIZ UDPGothic"')]); await document.fonts.ready; } catch {}
-    const canvas = await html2canvas($('#sheet'), { scale: 2, backgroundColor: '#ffffff', logging: false });
+    // 確認画面で直した表をそのまま使う。撮るときだけ画面の外（縮小なし）に出す
+    const sheet = $('#sheet'), page = $('#pvPage'), zoom = page.style.zoom;
+    document.activeElement?.blur?.();
+    page.style.zoom = ''; document.body.append(sheet);
+    let canvas;
+    try { canvas = await html2canvas(sheet, { scale: 2, backgroundColor: '#ffffff', logging: false }); }
+    finally { if (!$('#pv').hidden) { page.append(sheet); page.style.zoom = zoom; } }
     const pdf = new jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pw = 210, ph = 297, m = 6;
     // 縦横どちらもはみ出さない倍率で縮小 → 何組あっても1枚（A4縦）
@@ -912,7 +957,30 @@
     pdf.addImage(canvas, 'PNG', (pw - w) / 2, m, w, h, undefined, 'FAST'); // FAST＝圧縮してファイルを小さく
     return pdf;
   }
-  $('#pdfBtn').addEventListener('click', async (e) => {
+  // 「印刷用の表を確認」：PDFと同じ表を画面に出す。セルの字をタップで直せる
+  function openPreview() {
+    fitSheet();
+    const sheet = $('#sheet');
+    sheet.removeAttribute('aria-hidden');
+    sheet.querySelectorAll('td, th, .box > div, .sh-title, .sh-date, .sh-notes span').forEach(el => el.setAttribute('contenteditable', 'true'));
+    $('#pvPage').append(sheet);
+    $('#pv').hidden = false;
+    fitPreview();
+  }
+  function fitPreview() {
+    const k = Math.min(1, ($('#pvScroll').clientWidth - 24) / 760);
+    $('#pvPage').style.zoom = k < 1 ? String(k) : '';
+  }
+  function closePreview() {
+    const sheet = $('#sheet');
+    $('#pv').hidden = true; document.body.append(sheet);
+    sheet.setAttribute('aria-hidden', 'true');
+  }
+  window.addEventListener('resize', () => { if (!$('#pv').hidden) fitPreview(); });
+  $('#pdfBtn').addEventListener('click', openPreview);
+  $('#pvClose').addEventListener('click', closePreview);
+  $('#pvReset').addEventListener('click', () => openPreview());
+  $('#pvSave').addEventListener('click', async (e) => {
     const btn = e.currentTarget; btn.disabled = true; const label = btn.textContent; btn.textContent = '作成中…';
     const filename = `予約表_${currentDate}.pdf`;
     try {
