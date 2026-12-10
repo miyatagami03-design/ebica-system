@@ -171,7 +171,6 @@
     <label class="btn primary">ebicaのPDF/CSVを読み込む
       <input type="file" id="file" accept=".pdf,.csv,.txt,.xlsx,.xls" class="hidden">
     </label>
-    <button id="addRow">＋ 予約を手入力</button>
     <button id="settingsBtn">設定</button>
     <button id="pdfBtn" class="primary">PDFとして保存</button>
     <button id="clearDay" class="danger">この日をクリア</button>
@@ -204,23 +203,6 @@
     <p><button class="primary" id="saveSettings">保存</button> <button id="resetMapping">列の対応をリセット</button></p>
   </section>
 
-  <!-- 予約一覧 -->
-  <section class="list-section">
-    <h2>予約一覧</h2>
-    <div class="summary" id="summary"></div>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>来店時間</th><th>卓番</th><th style="width:11%">お名前<br><span class="muted">カタカナ苗字</span></th><th>人数</th><th style="width:9%">媒体</th>
-            <th style="width:13%">コース</th><th class="c">飲み放題</th><th style="min-width:6.5em">鍋</th><th class="c">2時間制<br>（入替）</th>
-            <th style="width:14%">備考</th><th style="width:10%">ポイント</th><th style="width:11%">アレルギー<br>苦手な食材</th><th class="no-print"></th>
-          </tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </div>
-  </section>
   <!-- 本日の情報（紙の表の下の欄と同じ） -->
   <section class="panel">
     <h2>本日の情報</h2>
@@ -240,8 +222,8 @@
     <h2>印刷用の表</h2>
     <div class="sheet-tools">
       <button class="primary" id="pvSave">PDFとして保存</button>
-      <button id="pvReset">直したところを元に戻す</button>
-      <span class="muted">PDFと同じ表です。おかしい所は字をタップしてそのまま直せます（直した内容はPDFにだけ入ります。上の予約や本日の情報を変えると作り直されます）。</span>
+      <button id="pvReset">手直しを消して作り直す</button>
+      <span class="muted">PDFと同じ表です。おかしい所や手入力の予約は、字をタップしてそのまま書けます（書いた内容は自動で保存されます。ebicaを読み込み直すと作り直されます）。</span>
     </div>
     <div id="sheetWrap"><div id="sheetPage"><div id="sheet"></div></div></div>
   </section>
@@ -733,6 +715,7 @@
     rows.forEach(r => delete r._date);
     day.rows = $('#replaceRows').checked ? rows : day.rows.concat(rows);
     // 同じ席に後の予約がある（入替がある）予約は2時間制にする
+    delete day.sheet;
     for (const r of rows) if (!r.twoHour && r.seat && r.time && day.rows.some(o => o !== r && o.seat === r.seat && toMin(o.time) > toMin(r.time))) r.twoHour = true;
     saveDay(); pending = null;
     $('#mapPanel').classList.add('hidden');
@@ -762,79 +745,18 @@
     $('#pointList').innerHTML = POINT_TYPES.map(c => `<option value="${esc(c)}">`).join('');
     $('#courseList').innerHTML = settings.courses.map(c => `<option value="${esc(c)}">`).join('');
 
-    // 集計
-    const rows = sortedRows();
-    const total = rows.reduce((a, r) => a + (Number(r.people) || 0), 0);
-    const allergyN = rows.filter(r => r.allergy === 'あり').length;
-    const nomiN = rows.filter(r => r.nomihodai).length;
-    const soupCount = {};
-    rows.forEach(r => { if (r.soup && r.soup !== settings.soups[0]) soupCount[r.soup] = (soupCount[r.soup] || 0) + 1; });
-    $('#summary').innerHTML = [
-      `${rows.length}組`, `${total}名`, `2時間制 ${rows.filter(r => r.twoHour).length}組`,
-      `飲み放題 ${nomiN}組`, `ポイント利用 ${rows.filter(r => r.pointType || r.pointAmount).length}組`, ...Object.entries(soupCount).map(([k, v]) => `${k} ${v}組`),
-    ].map(t => `<span class="chip">${esc(t)}</span>`).join('') +
-      (allergyN ? `<span class="chip badge">アレルギー ${allergyN}組</span>` : '');
-
-    // 予約行
-    const tb = $('#rows');
-    if (!rows.length) { tb.innerHTML = '<tr><td colspan="13" class="empty">ebicaのPDFかCSVを読み込むか、「＋ 予約を手入力」で追加してください。<br><button id="loadSample">サンプルの予約で試す</button></td></tr>'; return; }
-    tb.innerHTML = rows.map(r => {
-      const nx = nextAtSeat(r);
-      const soupOpts = settings.soups.concat(settings.soups.includes(r.soup) || !r.soup ? [] : [r.soup]);
-      return `<tr data-id="${r.id}" class="${r.allergy === 'あり' ? 'allergy' : ''}">
-        <td class="w-time"><input data-f="time" value="${esc(r.time)}" class="w-time">${r.end ? `<div class="sub">〜${esc(r.end)}</div>` : ''}</td>
-        <td class="w-seat"><input data-f="seat" value="${esc(r.seat)}" class="w-seat"></td>
-        <td><input data-f="kana" value="${esc(surname(r))}" placeholder="カナ苗字" aria-label="お名前（カタカナの苗字）" class="kana">
-          ${r.name && r.name !== surname(r) ? `<div class="sub">${esc(r.name)}</div>` : ''}</td>
-        <td class="w-num"><input data-f="people" value="${esc(r.people)}" inputmode="numeric" class="w-num"></td>
-        <td><input data-f="media" value="${esc(r.media)}"></td>
-        <td><input data-f="course" value="${esc(r.course)}" list="courseList">
-          <label class="sub"><input type="checkbox" data-f="risotto" ${r.risotto ? 'checked' : ''}> リゾット</label></td>
-        <td class="c"><input type="checkbox" data-f="nomihodai" ${r.nomihodai ? 'checked' : ''} aria-label="飲み放題"></td>
-        <td><select data-f="soup">${soupOpts.map(s => `<option ${s === r.soup ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></td>
-        <td class="c"><input type="checkbox" data-f="twoHour" ${r.twoHour ? 'checked' : ''} aria-label="2時間制">
-          ${nx ? `<div class="sub">次 ${esc(nx.time)} ${esc(nx.name)}</div>` : ''}</td>
-        <td><input data-f="note" value="${esc(r.note)}"></td>
-        <td class="${r.pointType || r.pointAmount ? 'pt-on' : ''}"><input data-f="pointType" value="${esc(r.pointType)}" list="pointList" placeholder="種類" aria-label="ポイントの種類">
-          <input data-f="pointAmount" value="${esc(r.pointAmount)}" inputmode="numeric" placeholder="数" aria-label="ポイント数"></td>
-        <td><select data-f="allergy"><option ${r.allergy !== 'あり' ? 'selected' : ''}>なし</option><option ${r.allergy === 'あり' ? 'selected' : ''}>あり</option></select>
-          <input data-f="allergyDetail" value="${esc(r.allergyDetail)}" placeholder="内容" class="${r.allergy === 'あり' ? '' : 'hidden'}"></td>
-        <td class="no-print"><button class="danger" data-del title="削除">×</button></td>
-      </tr>`;
-    }).join('');    renderSheet();
+    renderSheet();
   }
-
-  // 表の編集（イベント委譲）
-  $('#rows').addEventListener('change', (e) => {
-    const el = e.target; const tr = el.closest('tr'); if (!tr || !el.dataset.f) return;
-    const r = day.rows.find(x => x.id === tr.dataset.id); if (!r) return;
-    let v = el.type === 'checkbox' ? el.checked : el.value;
-    if (el.dataset.f === 'time') v = parseTime(v) || v;
-    if (el.dataset.f === 'people') v = parsePeople(v);
-    if (el.dataset.f === 'seat') v = seatNo(v);
-    if (el.dataset.f === 'kana') v = toKata(v.trim().split(/[\s　]+/)[0] || '');
-    if (el.dataset.f === 'media') v = mediaName(v);
-    if (el.dataset.f === 'pointAmount') { const n = z2h(v).replace(/,/g, '').match(/\d+/); v = n ? Number(n[0]) : ''; }
-    r[el.dataset.f] = v;
-    saveDay(); render();
-  });
-  $('#rows').addEventListener('click', (e) => {
-    if (e.target.id === 'loadSample') { loadSample(); return; }
-    if (!e.target.matches('[data-del]')) return;
-    const id = e.target.closest('tr').dataset.id;
-    confirmTwice(e.target, '削除', () => { day.rows = day.rows.filter(x => x.id !== id); saveDay(); render(); });
-  });
-  $('#addRow').addEventListener('click', () => {
-    day.rows.push({ id: Math.random().toString(36).slice(2), time: '', end: '', name: '', people: '', seat: '', twoHour: false,
-      media: 'TEL', kana: '', pointType: '', pointAmount: '', course: 'フリー', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '' });
-    saveDay(); render();
-    const inputs = document.querySelectorAll('#rows input[data-f="time"]');
-    inputs[0]?.focus();
-  });
 
   // 本日の情報
   document.querySelectorAll('[data-info]').forEach(el => {
-    el.addEventListener('input', () => { day.info[el.dataset.info] = el.value; saveDay(); renderSheetSoon(); });
+    el.addEventListener('input', () => {
+      day.info[el.dataset.info] = el.value;
+      // 表の手直しを消さないよう、下の欄の字だけ入れ替える
+      const box = $('#sheet').querySelector(`[data-box="${el.dataset.info}"]`);
+      if (box) box.textContent = el.value;
+      if (day.sheet) keepSheet(); else saveDay();
+    });
   });
   document.querySelector('[data-info="negi"]').addEventListener('change', (e) => {
     const v = e.target.value.trim(); if (!v) return;
@@ -916,7 +838,7 @@
     const body = slotRows(rows, totalRows).map(s =>
       s.rows.map(r => cell(r)).join('') +
       Array.from({ length: s.blank }, blank).join('')).join('');
-    const box = (label, v, cls = '') => `<div class="box ${cls}"><b>【${label}】</b><div>${esc(v || '')}</div></div>`;
+    const box = (label, key, cls = '') => `<div class="box ${cls}"><b>【${label}】</b><div data-box="${key}">${esc(info[key] || '')}</div></div>`;
     $('#sheet').innerHTML = `
       <div class="sh-title">予約一覧表</div>
       <div class="sh-date">${mo}月${dd}日（${w}）</div>
@@ -926,13 +848,13 @@
         <thead><tr><th>来店時間</th><th>卓番</th><th>お名前</th><th>人数</th><th>媒体</th><th>備考・鍋の種類・コース</th><th>2h</th><th>ポイント</th><th>アレルギー<br>苦手な食材</th></tr></thead>
         <tbody>${body}</tbody></table>
       <div class="sh-bottom">
-        ${box('本日のオススメ3品', info.osusume)}${box('本日のワイン', info.wine)}
-        ${box('本日のネギ', info.negi)}${box('その他　全体伝達・引継ぎ', info.memo, 'memo')}
-        ${box('本日の前菜', info.zensai)}
+        ${box('本日のオススメ3品', 'osusume')}${box('本日のワイン', 'wine')}
+        ${box('本日のネギ', 'negi')}${box('その他　全体伝達・引継ぎ', 'memo', 'memo')}
+        ${box('本日の前菜', 'zensai')}
       </div>`;
     // ジェラートは右上の枠に一緒に入れる
     const wineBox = $('#sheet').querySelectorAll('.box')[1];
-    wineBox.innerHTML = `<b>【本日のワイン】</b><div>${esc(info.wine || '')}</div><b style="margin-top:4px">【本日のジェラート】</b><div>${esc(info.gelato || '')}</div>`;
+    wineBox.innerHTML = `<b>【本日のワイン】</b><div data-box="wine">${esc(info.wine || '')}</div><b style="margin-top:4px">【本日のジェラート】</b><div data-box="gelato">${esc(info.gelato || '')}</div>`;
   }
   async function makePdf() {
     if (!window.html2canvas || !window.jspdf) throw new Error('PDF作成用のライブラリを読み込めませんでした。ネットにつながっているか確認してください。');
@@ -954,19 +876,27 @@
     return pdf;
   }
   // 印刷用の表：PDFと同じ表を画面に出す。セルの字をタップで直せる
-  function renderSheet() {
-    fitSheet();
-    $('#sheet').querySelectorAll('td, th, .box > div, .sh-title, .sh-date, .sh-notes span').forEach(el => el.setAttribute('contenteditable', 'true'));
+  // 手直しした表は day.sheet に保存して、開き直しても残す（ebicaを読み込み直すか「作り直す」で消える）
+  function renderSheet(rebuild = false) {
+    const sheet = $('#sheet');
+    if (rebuild) delete day.sheet;
+    if (day.sheet) { sheet.innerHTML = day.sheet.html; sheet.style.setProperty('--rowh', day.sheet.rowh); sheet.style.setProperty('--boxh', day.sheet.boxh); }
+    else fitSheet();
+    sheet.querySelectorAll('td, th, .box > div, .sh-title, .sh-date, .sh-notes span').forEach(el => el.setAttribute('contenteditable', 'true'));
     fitSheetView();
   }
+  function keepSheet() {
+    const sheet = $('#sheet');
+    day.sheet = { html: sheet.innerHTML, rowh: sheet.style.getPropertyValue('--rowh'), boxh: sheet.style.getPropertyValue('--boxh') };
+    saveDay();
+  }
+  $('#sheet').addEventListener('input', keepSheet);
   function fitSheetView() {
     const k = Math.min(1, $('#sheetWrap').clientWidth / 770);
     $('#sheetPage').style.zoom = k < 1 ? String(k) : '';
   }
-  let sheetTimer = null;
-  const renderSheetSoon = () => { clearTimeout(sheetTimer); sheetTimer = setTimeout(renderSheet, 400); };
   window.addEventListener('resize', fitSheetView);
-  $('#pvReset').addEventListener('click', renderSheet);
+  $('#pvReset').addEventListener('click', (e) => confirmTwice(e.currentTarget, 'もう一度押すと作り直します', () => { renderSheet(true); saveDay(); }));
   $('#pdfBtn').addEventListener('click', () => $('#pvSave').click());
   $('#pvSave').addEventListener('click', async (e) => {
     const btn = e.currentTarget; btn.disabled = true; const label = btn.textContent; btn.textContent = '作成中…';
@@ -1005,19 +935,6 @@
   }
   // 保存した予約が勝手に消されないようにお願いしておく
   try { navigator.storage?.persist?.(); } catch {}
-
-  // サンプル（お試し用。名前に「サンプル」と付く）
-  function loadSample() {
-    const id = () => Math.random().toString(36).slice(2);
-    const base = { end: '', media: 'TEL', pointType: '', pointAmount: '', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '', twoHour: false };
-    day.rows = [
-      { ...base, id: id(), time: '17:30', end: '19:30', name: 'サンプル 山田', kana: 'ヤマダ タロウ', people: 4, seat: '1', twoHour: true, media: '食べログ', pointType: 'Vポイント', pointAmount: 500, course: '鴨づくしもも', nomihodai: true, soup: '金' },
-      { ...base, id: id(), time: '18:00', name: 'サンプル 佐藤', kana: 'さとう はなこ', people: 2, seat: '3', course: 'フリー', allergy: 'あり', allergyDetail: 'えび', note: 'えびアレルギーあり' },
-      { ...base, id: id(), time: '19:00', end: '21:00', name: 'サンプル 鈴木', kana: 'スズキ', people: 3, seat: '2', twoHour: true, media: 'ホットペッパー', course: '極み食べ比べ', soup: '紅', note: '誕生日プレート' },
-      { ...base, id: id(), time: '19:45', end: '21:45', name: 'サンプル 田中', kana: 'タナカ', people: 4, seat: '1', twoHour: true, media: 'Instagram', course: '火鍋', nomihodai: true },
-    ];
-    saveDay(); render(); toast('サンプルを表示しました。「この日をクリア」で消せます');
-  }
 
   // 設定
   $('#settingsBtn').addEventListener('click', () => {
