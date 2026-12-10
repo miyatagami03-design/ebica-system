@@ -494,7 +494,10 @@
     for (const m of t.matchAll(/([^\s、。:：●【】]{1,10})(?:抜き|が苦手|は苦手|が食べられない|は食べられない|NG)/g)) found.push(m[1]);
     // ネット予約の質問の答え（●アレルギーの印があるとき）：「回答:いくら トマト」
     if (/●アレルギー|アレルギー.*質問|質問.*アレルギー/.test(t) && !found.length) {
-      for (const m of t.matchAll(/回答\s*[:：]\s*([^:：●]*?)(?=\s*(?:回答|質問)\s*[:：]|$)/g)) if (m[1].trim()) found.push(m[1].trim());
+      for (const m of t.matchAll(/回答\s*[:：]\s*([^:：●]*?)(?=\s*(?:回答|質問)\s*[:：]|$)/g)) {
+        const v = m[1].trim();
+        if (v && !/プレート|メッセージ|誕生|記念|お祝い|「|なし|無し|特になし|^ない$/.test(v)) found.push(v);
+      }
     }
     return { has: 'あり', detail: [...new Set(found)].join('、').slice(0, 40) };
   }
@@ -525,24 +528,25 @@
 
   // ポイント利用：種類と数。列がなければ備考から「dポイント 500pt」のような書き方を拾う
   const POINT_TYPES = ['Pontaポイント', 'dポイント', 'Vポイント', '楽天ポイント', 'PayPayポイント'];
+  // ポイント：ebicaの「Vpoint:500」のような書き方から種類と数を読む。0ポイントなら何も出さない
   function parsePoint(col, typeCol, text) {
-    const t = z2h(`${col} ${text}`).replace(/予約No\s*[:：]\s*\S+/g, ' ');
-    let amount = '';
+    const t = z2h(`${col} ${text}`).replace(/予約No\s*[:：]\s*\S+/g, ' ').replace(/(\d)[,\s](?=\d{3}\b)/g, '$1');
+    let amount = 0;
     const n = z2h(col).replace(/,/g, '').match(/\d+/);
     if (n) amount = Number(n[0]);
     else {
-      const u = t.replace(/(\d)[,\s](?=\d{3}\b)/g, '$1');
-      const m = u.match(/(\d+)\s*(pt(?![A-Za-z0-9])|ポイント|ﾎﾟｲﾝﾄ)/i) || u.match(/ポイント(?:利用|使用)?\s*[:：]?\s*(\d+)/);
+      const m = t.match(/(?:point|ポイント|ﾎﾟｲﾝﾄ)(?:利用|使用)?\s*[:：]\s*(\d+)/i) || t.match(/(\d+)\s*(?:pt(?![A-Za-z0-9])|ポイント|ﾎﾟｲﾝﾄ)/i);
       if (m) amount = Number(m[1]);
     }
-    if (!amount) amount = '';
+    if (!(amount > 0)) return { pointType: '', pointAmount: '' };
     let type = typeCol;
     if (!type) {
-      const m = t.match(/(Ponta|ポンタ|[dｄ]ポイント|[VＶTＴ]ポイント|楽天ポイント|PayPay\s*ポイント|食べログポイント|ホットペッパーポイント)/i);
-      if (m) type = /ponta|ポンタ/i.test(m[1]) ? 'Pontaポイント' : m[1].replace(/ｄ/, 'd');
+      const m = t.match(/(Ponta|ポンタ|[dｄ]\s*(?:ポイント|point)|[VＶTＴ]\s*(?:ポイント|point)|楽天\s*(?:ポイント|point)|PayPay\s*(?:ポイント|point)|食べログポイント|ホットペッパーポイント)/i);
+      if (m) type = /ponta|ポンタ/i.test(m[1]) ? 'Pontaポイント' : m[1].replace(/ｄ/, 'd').replace(/[ＶＴ]/, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s*point/i, 'ポイント');
     }
-    return { pointType: (amount || type) ? (type || '') : '', pointAmount: amount };
+    return { pointType: type || '', pointAmount: amount };
   }
+
 
   // 卓番は数字だけ（T1→1、C3→3）。「T5・T6」は「5・6」
   const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
@@ -574,14 +578,17 @@
   }
   // PDFに出すコースの略し方：金比べ・金もも・紅ロース・【づくし】金比べ・【極み】金比べ・（　　）比べ・F
   // PDFの備考：誕生日・記念日・プレートなど、お店が準備することだけ残す
-  const NOTE_KEEP = /誕生日|記念日|プレート|ケーキ|サプライズ|お祝い|祝い|花束|メッセージ|ベビーカー|子供椅子|子ども椅子|キッズ|車椅子|車いす|ペット/;
+  const NOTE_KEEP = /プレート/;
   function sheetNote(note) {
     let t = String(note || '');
     // ネット予約の質問文（答えがないもの）と決まり文句を消す
     t = t.replace(/質問と回答\s*[:：]?/g, ' ').replace(/質問\s*[:：][^]*?(?=回答\s*[:：]|$)/g, ' ').replace(/回答\s*[:：]/g, ' ');
     t = t.replace(/予約No\s*[:：]\s*\S+/g, ' ').replace(/プラン(名|料金)\s*[:：][^●]*?(?=\s\S+\s*[:：]|$)/g, ' ');
     const out = t.split(/[\s\/／。、,，●]+/).filter(x => x && NOTE_KEEP.test(x) && !/備考欄|ご希望のメッセージ|メッセージ付き|円/.test(x));
-    return [...new Set(out)].join(' ');
+    if (!out.length) return '';
+    // プレートに書くメッセージ（「ハッピーバースデー」など）も添える
+    const msg = (t.match(/[「『][^」』]{1,30}[」』]/g) || []);
+    return [...new Set([...out, ...msg])].join(' ');
   }
   function courseCode(r) {
     const c = String(r.course || '').replace(/\s/g, '');
@@ -840,7 +847,7 @@
       const nx = nextAtSeat(r);
       const memo = [courseCode(r), r.nomihodai ? 'FD' : ''].filter(Boolean)
         .map(x => `<span class="big">${esc(x)}</span>`).join('　');
-      const pt = r.pointType || r.pointAmount;
+      const pt = Number(r.pointAmount) > 0;
       return `<tr>
         <td class="time">${esc(r.time)}</td>
         <td class="c nw big">${esc(r.seat)}</td>
@@ -849,8 +856,8 @@
         <td class="small">${esc(r.media)}</td>
         <td><div>${memo}</div>${sheetNote(r.note) ? `<div class="small">${esc(sheetNote(r.note))}</div>` : ''}</td>
         <td class="c">${r.twoHour ? `<span class="big">2h</span>${nx ? `<div class="small nw">次${esc(nx.time)}</div>` : ''}` : ''}</td>
-        <td class="${pt ? 'pt' : ''} small">${pt ? `${esc(r.pointType)}<div class="big">${r.pointAmount !== '' ? esc(Number(r.pointAmount).toLocaleString('ja-JP')) + 'pt' : '<span style="font-weight:400">＿＿＿pt</span>'}</div>` : ''}</td>
-        <td>${r.allergy === 'あり' ? (r.allergyDetail ? `<span class="big">${esc(r.allergyDetail)}</span>` : '<span class="big">あり</span><div class="small">内容を確認</div>') : ''}</td></tr>`;
+        <td class="${pt ? 'pt' : ''} small">${pt ? `${esc(r.pointType)}<div class="big">${r.pointAmount !== '' ? esc(Number(r.pointAmount).toLocaleString('ja-JP')) + 'pt' : ''}</div>` : ''}</td>
+        <td>${r.allergy === 'あり' && r.allergyDetail ? `<span class="big">${esc(r.allergyDetail)}</span>` : ''}</td></tr>`;
     };
     const blank = () => `<tr><td></td><td></td>
       <td><div class="name"><span></span><span>様</span></div></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
