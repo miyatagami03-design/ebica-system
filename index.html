@@ -25,7 +25,7 @@
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
-    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif; font-size: 16px; }
+    font-family: "Meiryo", "メイリオ", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; font-size: 16px; }
   header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding-block: 12px;
     padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
     background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -88,7 +88,7 @@
   /* PDF用の用紙（A4縦・紙の予約一覧表と同じ形）。テーマに関係なく白地に黒で固定 */
   #sheet { position: fixed; left: -20000px; top: 0; width: 760px; height: 1075px; padding: 14px 16px; box-sizing: border-box;
     display: flex; flex-direction: column; background: #ffffff; color: #000000;
-    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif; font-size: 13px; line-height: 1.3; }
+    font-family: "Meiryo", "メイリオ", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; font-size: 13px; line-height: 1.3; }
   #sheet * { color: #000000; }
   #sheet .sh-title { text-align: center; font-size: 18px; font-weight: 700; letter-spacing: 0.2em; }
   #sheet .sh-date { text-align: center; font-size: 24px; font-weight: 700; margin: 2px 0 4px; }
@@ -135,8 +135,8 @@
   <h1>本日の予約表</h1>
   <input type="date" id="date" aria-label="営業日">
   <div class="tools">
-    <label class="btn primary">ebicaのCSV/Excelを読み込む
-      <input type="file" id="file" accept=".csv,.txt,.xlsx,.xls" class="hidden">
+    <label class="btn primary">ebicaのPDF/CSVを読み込む
+      <input type="file" id="file" accept=".pdf,.csv,.txt,.xlsx,.xls" class="hidden">
     </label>
     <button id="addRow">＋ 予約を手入力</button>
     <button id="settingsBtn">設定</button>
@@ -210,6 +210,8 @@
 <!-- PDF出力用の用紙（画面には出さない） -->
 <div id="sheet" aria-hidden="true"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
 <script>
@@ -330,8 +332,82 @@
     if (cell || row.length) { row.push(cell); rows.push(row); }
     return rows.filter(r => r.some(c => String(c).trim() !== ''));
   }
+  // ---------- PDFの字を読み取って表にする ----------
+  // 字の位置から行を組み立て、どの行でも字が来ない縦のすき間を列の区切りにする。
+  // 見出し行（予約時間・名前・人数…）で列名を決め、時刻で始まる行を1件の予約、
+  // 時刻のない行は直前の予約の続き（備考の2行目など）として扱う。
+  async function readPdf(buf) {
+    const lib = window.pdfjsLib;
+    if (!lib) throw new Error('PDF読み込み用のライブラリを読み込めませんでした。ネットにつながっているか確認してください。');
+    lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const doc = await lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+    const lines = [];
+    for (let pn = 1; pn <= doc.numPages; pn++) {
+      const page = await doc.getPage(pn);
+      const tc = await page.getTextContent();
+      const items = tc.items.filter(it => it.str && it.str.trim()).map(it => {
+        const size = Math.hypot(it.transform[2], it.transform[3]) || it.height || 10;
+        return { x0: it.transform[4], x1: it.transform[4] + it.width, y: it.transform[5], size, str: it.str.trim() };
+      });
+      items.sort((a, b) => b.y - a.y || a.x0 - b.x0);
+      const pageLines = [];
+      for (const it of items) {
+        const ln = pageLines.find(l => Math.abs(l.y - it.y) < Math.max(2, it.size * 0.4));
+        if (ln) ln.items.push(it); else pageLines.push({ y: it.y, items: [it] });
+      }
+      pageLines.forEach(ln => { ln.items.sort((a, b) => a.x0 - b.x0); ln.text = ln.items.map(i => i.str).join(' '); });
+      lines.push(...pageLines);
+    }
+    if (!lines.length) throw new Error('PDFから字を読み取れませんでした（写真やスキャンのPDFは読めません）。');
+    const kws = FIELDS.flatMap(f => f.kw);
+    const score = (ln) => ln.items.filter(it => kws.some(k => it.str.includes(k))).length;
+    const hi = lines.reduce((b, ln, i) => score(ln) > score(lines[b]) ? i : b, 0);
+    if (score(lines[hi]) < 2) return { rows: lines.map(l => l.items.map(i => i.str)), docDate: findDocDate(lines) };
+
+    const headText = lines[hi].text;
+    const body = lines.slice(hi + 1).filter(ln =>
+      ln.text !== headText && score(ln) < Math.max(2, lines[hi].items.length - 1) &&       // 2ページ目以降の見出し
+      !/^(\d+\s*\/\s*\d+|\d+\s*ページ|-\s*\d+\s*-|ページ\s*\d+)$/.test(ln.text.trim()));     // ページ番号
+    // 列の区切り：見出しと中身の字の横幅を重ね、どこにも字がない所で切る
+    const spans = [lines[hi], ...body].flatMap(ln => ln.items.map(i => [i.x0, i.x1])).sort((a, b) => a[0] - b[0]);
+    const bins = [];
+    for (const [x0, x1] of spans) {
+      const last = bins[bins.length - 1];
+      if (last && x0 <= last.x1 + 1) last.x1 = Math.max(last.x1, x1); else bins.push({ x0, x1 });
+    }
+    const binOf = (it) => { const c = (it.x0 + it.x1) / 2; const i = bins.findIndex(b => c >= b.x0 - 0.5 && c <= b.x1 + 0.5); return i < 0 ? 0 : i; };
+    // 見出しのない区切りは左の列にまとめる
+    const names = bins.map(() => '');
+    lines[hi].items.forEach(it => { const i = binOf(it); names[i] = names[i] ? names[i] + it.str : it.str; });
+    const colOfBin = []; let col = -1;
+    names.forEach((n, i) => { if (n || col < 0) col++; colOfBin[i] = col; });
+    const headers = []; names.forEach((n, i) => { if (n || headers[colOfBin[i]] === undefined) headers[colOfBin[i]] = n || `列${colOfBin[i] + 1}`; });
+    const timeCol = headers.findIndex(h => /時間|時刻/.test(h) && !/終了|退店/.test(h));
+    const out = [headers];
+    let cur = null;
+    for (const ln of body) {
+      const cells = headers.map(() => ''); const lastX = [];
+      ln.items.forEach(it => {
+        const c = colOfBin[binOf(it)];
+        // 同じ行で字がくっついているときは空白を入れない（「Vポイント」「500pt」が分かれないように）
+        const sep = !cells[c] ? '' : (it.x0 - lastX[c] < it.size * 0.3 ? '' : ' ');
+        cells[c] += sep + it.str; lastX[c] = it.x1;
+      });
+      const startsNew = !cur || timeCol < 0 || /\d{1,2}\s*[:：時]\s*\d{0,2}/.test(z2h(cells[timeCol]));
+      if (startsNew) { cur = cells; out.push(cur); }
+      else cells.forEach((v, c) => { if (v) cur[c] = cur[c] ? cur[c] + ' ' + v : v; });
+    }
+    return { rows: out, docDate: findDocDate(lines.slice(0, hi)) };
+  }
+  function findDocDate(lines) {
+    for (const ln of lines) { const t = z2h(ln.text); if (/\d{4}\s*[\/\-年.]/.test(t)) { const d = parseDate(t); if (d) return d; } }
+    return '';
+  }
+
+
   async function readFile(file) {
     const buf = await file.arrayBuffer();
+    if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') return readPdf(buf);
     if (/\.xlsx?$/i.test(file.name)) {
       if (!window.XLSX) throw new Error('Excel読み込み用ライブラリを読み込めませんでした。CSVで出力してください。');
       const wb = XLSX.read(buf, { type: 'array', cellDates: true });
@@ -445,12 +521,14 @@
     const file = e.target.files[0]; e.target.value = '';
     if (!file) return;
     try {
-      const rows = await readFile(file);
+      const got = await readFile(file);
+      const rows = Array.isArray(got) ? got : got.rows;
+      const docDate = Array.isArray(got) ? '' : got.docDate;
       if (rows.length < 2) throw new Error('データが見つかりませんでした。');
       const hi = findHeaderRow(rows);
       const headers = rows[hi].map((h, i) => String(h).trim() || `列${i+1}`);
       const data = rows.slice(hi + 1).map(r => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ''])));
-      pending = { headers, data, map: guessMapping(headers) };
+      pending = { headers, data, map: guessMapping(headers), docDate };
       showMapping();
     } catch (err) { toast('読み込みに失敗しました：' + err.message); }
   });
@@ -499,7 +577,7 @@
   $('#doImport').addEventListener('click', () => {
     const rows = candidateRows();
     const sel = $('#importDate');
-    const target = sel ? sel.value : (rows.find(r => r._date)?._date || currentDate);
+    const target = sel ? sel.value : (rows.find(r => r._date)?._date || pending.docDate || currentDate);
     store.set('ebica:mapping', pending.map);
     if (target !== currentDate) { switchDate(target); }
     rows.forEach(r => delete r._date);
@@ -547,7 +625,7 @@
 
     // 予約行
     const tb = $('#rows');
-    if (!rows.length) { tb.innerHTML = '<tr><td colspan="13" class="empty">ebicaのCSVを読み込むか、「＋ 予約を手入力」で追加してください。<br><button id="loadSample">サンプルの予約で試す</button></td></tr>'; return; }
+    if (!rows.length) { tb.innerHTML = '<tr><td colspan="13" class="empty">ebicaのPDFかCSVを読み込むか、「＋ 予約を手入力」で追加してください。<br><button id="loadSample">サンプルの予約で試す</button></td></tr>'; return; }
     tb.innerHTML = rows.map(r => {
       const nx = nextAtSeat(r);
       const soupOpts = settings.soups.concat(settings.soups.includes(r.soup) || !r.soup ? [] : [r.soup]);
