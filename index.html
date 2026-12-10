@@ -284,6 +284,7 @@
     { key: 'date',   label: '予約日',     kw: ['予約日', '来店日', '利用日', '日付', '日時'] },
     { key: 'end',    label: '終了時間',   kw: ['終了時間', '終了時刻', '退店', '終了'] },
     { key: 'time',   label: '予約時間',   kw: ['来店時間', '来店時刻', '開始時間', '開始時刻', '予約時間', '時刻', '時間'] },
+    { key: 'kana',   label: 'フリガナ',   kw: ['フリガナ', 'ふりがな', 'ﾌﾘｶﾞﾅ', 'カナ', 'よみ', '読み'] },
     { key: 'name',   label: '名前',       kw: ['予約者名', 'お客様名', '顧客名', '氏名', '名前', 'お名前', '予約者'] },
     { key: 'people', label: '人数',       kw: ['合計人数', '予約人数', '人数'] },
     { key: 'seat',   label: '席番号',     kw: ['席番号', 'テーブル', '座席', '席', '卓'] },
@@ -490,6 +491,28 @@
     return { pointType: (amount || type) ? (type || '') : '', pointAmount: amount };
   }
 
+  // 卓番は数字だけ（T1→1、C3→3）。「T5・T6」は「5・6」
+  const seatNo = (v) => z2h(v).replace(/[A-Za-zＡ-Ｚａ-ｚ卓番席\s]/g, '').replace(/[,、\/]/g, '・');
+  // 媒体の書き方をそろえる
+  const mediaName = (v) => /電話|^tel$|^ＴＥＬ$/i.test(String(v).trim()) ? 'TEL' : v;
+  // ひらがな→カタカナ
+  const toKata = (v) => String(v || '').replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+  // PDFに出す名前：カタカナの苗字だけ（フリガナがなければ名前の苗字）
+  function surname(r) {
+    const src = (r.kana || '').trim() || (r.name || '').trim();
+    return toKata(src.split(/[\s　]+/)[0] || '');
+  }
+  // PDFに出すコースの略し方：金比べ・金もも・紅ロース・【づくし】金比べ・【極み】金比べ・（　　）比べ・F
+  function courseCode(r) {
+    const c = String(r.course || '').replace(/\s/g, '');
+    if (!c || /フリー|ふりー|^F$/i.test(c)) return 'F';
+    const base = /比べ/.test(c) ? '比べ' : /もも/.test(c) ? 'もも' : /ロース/.test(c) ? 'ロース' : '';
+    if (!base) return r.course;
+    const prefix = /鴨|づくし|尽くし/.test(c) ? '【づくし】' : /極み/.test(c) ? '【極み】' : '';
+    const soup = r.soup && r.soup !== settings.soups[0] ? r.soup : '（　　）';
+    return prefix + soup + base;
+  }
+
   function toRow(src, map) {
     const g = (k) => map[k] ? String(src[map[k]] ?? '').trim() : '';
     const course = g('course');
@@ -503,8 +526,8 @@
     const pt = parsePoint(g('point'), g('pointType'), note);
     return {
       id: Math.random().toString(36).slice(2),
-      time, end, name: g('name').replace(/\s*様$/, ''), people: parsePeople(g('people')),
-      seat: g('seat'), twoHour, media: g('media'),
+      time, end, name: g('name').replace(/\s*様$/, ''), kana: g('kana').replace(/\s*様$/, ''), people: parsePeople(g('people')),
+      seat: seatNo(g('seat')), twoHour, media: mediaName(g('media')),
       pointType: pt.pointType, pointAmount: pt.pointAmount,
       course: matchCourse(course),
       nomihodai: /飲み放題|飲放|のみほうだい/.test(all),
@@ -632,7 +655,8 @@
       return `<tr data-id="${r.id}" class="${r.allergy === 'あり' ? 'allergy' : ''}">
         <td class="w-time"><input data-f="time" value="${esc(r.time)}" class="w-time">${r.end ? `<div class="sub">〜${esc(r.end)}</div>` : ''}</td>
         <td class="w-seat"><input data-f="seat" value="${esc(r.seat)}" class="w-seat"></td>
-        <td><input data-f="name" value="${esc(r.name)}"></td>
+        <td><input data-f="name" value="${esc(r.name)}" aria-label="お名前">
+          <input data-f="kana" value="${esc(r.kana || '')}" placeholder="フリガナ" aria-label="フリガナ"></td>
         <td class="w-num"><input data-f="people" value="${esc(r.people)}" inputmode="numeric" class="w-num"></td>
         <td><input data-f="media" value="${esc(r.media)}"></td>
         <td><input data-f="course" value="${esc(r.course)}" list="courseList"></td>
@@ -657,6 +681,8 @@
     let v = el.type === 'checkbox' ? el.checked : el.value;
     if (el.dataset.f === 'time') v = parseTime(v) || v;
     if (el.dataset.f === 'people') v = parsePeople(v);
+    if (el.dataset.f === 'seat') v = seatNo(v);
+    if (el.dataset.f === 'media') v = mediaName(v);
     if (el.dataset.f === 'pointAmount') { const n = z2h(v).replace(/,/g, '').match(/\d+/); v = n ? Number(n[0]) : ''; }
     r[el.dataset.f] = v;
     saveDay(); render();
@@ -669,7 +695,7 @@
   });
   $('#addRow').addEventListener('click', () => {
     day.rows.push({ id: Math.random().toString(36).slice(2), time: '', end: '', name: '', people: '', seat: '', twoHour: false,
-      media: '電話', pointType: '', pointAmount: '', course: 'フリー', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '' });
+      media: 'TEL', kana: '', pointType: '', pointAmount: '', course: 'フリー', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '' });
     saveDay(); render();
     const inputs = document.querySelectorAll('#rows input[data-f="time"]');
     inputs[0]?.focus();
@@ -725,23 +751,19 @@
     const w = WEEK[new Date(currentDate + 'T00:00:00').getDay()];
     const cell = (r) => {
       const nx = nextAtSeat(r);
-      const memo = [
-        r.course ? `<span class="big">${esc(r.course)}</span>` : '',
-        r.nomihodai ? '飲み放題' : '',
-        `鍋：${esc(r.soup || '')}`,
-        r.twoHour ? `2時間制${nx ? `（次 ${esc(nx.time)}〜）` : ''}` : '',
-      ].filter(Boolean).map(x => `<span class="nw">${x}</span>`).join('　');
+      const memo = [courseCode(r), r.nomihodai ? 'FD' : ''].filter(Boolean)
+        .map(x => `<span class="nw big">${esc(x)}</span>`).join('　');
       const pt = r.pointType || r.pointAmount;
       return `<tr>
         <td class="time">${esc(r.time)}</td>
         <td class="c nw big">${esc(r.seat)}</td>
-        <td><div class="name"><span>${esc(r.name)}</span><span>様</span></div></td>
+        <td><div class="name"><span>${esc(surname(r))}</span><span>様</span></div></td>
         <td class="c big">${esc(r.people)}</td>
         <td class="small">${esc(r.media)}</td>
         <td><div>${memo}</div>${r.note ? `<div class="small">${esc(r.note)}</div>` : ''}</td>
+        <td class="c">${r.twoHour ? `<span class="big">2h</span>${nx ? `<div class="small nw">次${esc(nx.time)}</div>` : ''}` : ''}</td>
         <td class="${pt ? 'pt' : ''} small">${pt ? `${esc(r.pointType)}<div class="big">${r.pointAmount !== '' ? esc(Number(r.pointAmount).toLocaleString('ja-JP')) + 'pt' : ''}</div>` : ''}</td>
-        <td class="${r.allergy === 'あり' ? 'allergy' : ''}">${r.allergy === 'あり' ? `<span class="big">あり</span> <span class="small">${esc(r.allergyDetail)}</span>` : ''}</td>
-        <td></td></tr>`;
+        <td class="${r.allergy === 'あり' ? 'allergy' : ''}">${r.allergy === 'あり' ? `<span class="big">あり</span> <span class="small">${esc(r.allergyDetail)}</span>` : ''}</td></tr>`;
     };
     const blank = () => `<tr><td></td><td></td>
       <td><div class="name"><span></span><span>様</span></div></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
@@ -753,9 +775,9 @@
       <div class="sh-title">予約一覧表</div>
       <div class="sh-date">${mo}月${dd}日（${w}）</div>
       <div class="sh-notes"><span>困ったら1Fへ伝達</span><span class="sum">${rows.length}組 ${total}名</span><span>アレルギーはすぐ1Fへ伝達</span></div>
-      <table class="sh-list"><colgroup><col style="width:7.5%"><col style="width:6%"><col style="width:15.5%"><col style="width:5%"><col style="width:8.5%">
-        <col style="width:29%"><col style="width:9%"><col style="width:13%"><col style="width:6.5%"></colgroup>
-        <thead><tr><th>来店時間</th><th>卓番</th><th>お名前</th><th>人数</th><th>媒体</th><th>備考・鍋の種類・コース</th><th>ポイント</th><th>アレルギー<br>苦手な食材</th><th>会計</th></tr></thead>
+      <table class="sh-list"><colgroup><col style="width:8%"><col style="width:5.5%"><col style="width:15%"><col style="width:5%"><col style="width:9.5%">
+        <col style="width:28%"><col style="width:6.5%"><col style="width:9.5%"><col style="width:13%"></colgroup>
+        <thead><tr><th>来店時間</th><th>卓番</th><th>お名前</th><th>人数</th><th>媒体</th><th>備考・鍋の種類・コース</th><th>2h</th><th>ポイント</th><th>アレルギー<br>苦手な食材</th></tr></thead>
         <tbody>${body}</tbody></table>
       <div class="sh-bottom">
         ${box('本日のオススメ3品', info.osusume)}${box('本日のワイン', info.wine)}
@@ -798,12 +820,12 @@
   // サンプル（お試し用。名前に「サンプル」と付く）
   function loadSample() {
     const id = () => Math.random().toString(36).slice(2);
-    const base = { end: '', media: '電話', pointType: '', pointAmount: '', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '', twoHour: false };
+    const base = { end: '', media: 'TEL', pointType: '', pointAmount: '', nomihodai: false, soup: settings.soups[0] || '', allergy: 'なし', allergyDetail: '', note: '', twoHour: false };
     day.rows = [
-      { ...base, id: id(), time: '17:30', end: '19:30', name: 'サンプル 山田', people: 4, seat: 'T1', twoHour: true, media: '食べログ', pointType: 'Vポイント', pointAmount: 500, course: '鴨づくしもも', nomihodai: true, soup: '金' },
-      { ...base, id: id(), time: '18:00', name: 'サンプル 佐藤', people: 2, seat: 'C3', course: 'フリー', allergy: 'あり', allergyDetail: 'えび', note: 'えびアレルギーあり' },
-      { ...base, id: id(), time: '19:00', end: '21:00', name: 'サンプル 鈴木', people: 3, seat: 'T2', twoHour: true, media: 'ホットペッパー', course: '極み食べ比べ', soup: '紅', note: '誕生日プレート' },
-      { ...base, id: id(), time: '19:45', end: '21:45', name: 'サンプル 田中', people: 4, seat: 'T1', twoHour: true, media: 'Instagram', course: '火鍋', nomihodai: true },
+      { ...base, id: id(), time: '17:30', end: '19:30', name: 'サンプル 山田', kana: 'ヤマダ タロウ', people: 4, seat: '1', twoHour: true, media: '食べログ', pointType: 'Vポイント', pointAmount: 500, course: '鴨づくしもも', nomihodai: true, soup: '金' },
+      { ...base, id: id(), time: '18:00', name: 'サンプル 佐藤', kana: 'さとう はなこ', people: 2, seat: '3', course: 'フリー', allergy: 'あり', allergyDetail: 'えび', note: 'えびアレルギーあり' },
+      { ...base, id: id(), time: '19:00', end: '21:00', name: 'サンプル 鈴木', kana: 'スズキ', people: 3, seat: '2', twoHour: true, media: 'ホットペッパー', course: '極み食べ比べ', soup: '紅', note: '誕生日プレート' },
+      { ...base, id: id(), time: '19:45', end: '21:45', name: 'サンプル 田中', kana: 'タナカ', people: 4, seat: '1', twoHour: true, media: 'Instagram', course: '火鍋', nomihodai: true },
     ];
     saveDay(); render(); toast('サンプルを表示しました。「この日をクリア」で消せます');
   }
