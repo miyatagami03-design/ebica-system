@@ -261,7 +261,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.2（2026/12/11）';
+  const APP_VERSION = 'ver 1.3（2026/12/11）';
   $('#ver').textContent = APP_VERSION;
 
   // お知らせ表示（alertの代わり。埋め込み表示ではalertが出ないため）
@@ -545,25 +545,30 @@
   }
 
   // ポイント利用：種類と数。列がなければ備考から「dポイント 500pt」のような書き方を拾う
-  const POINT_TYPES = ['Pontaポイント', 'dポイント', 'Vポイント', '楽天ポイント', 'PayPayポイント'];
+  const POINT_TYPES = ['Vポイント', 'dポイント', 'Pontaポイント', '楽天ポイント', 'PayPayポイント', '一休ポイント', 'ぐるなびポイント', '食べログポイント', 'ホットペッパーポイント'];
   // ポイント：ebicaの「Vpoint:500」のような書き方から種類と数を読む。0ポイントなら何も出さない
+  // 「Vポイント: 0」「一休ポイント: 500」「ぐるなびポイント利用 300pt」など。0ではない最初のものを使う
+  const POINT_NAME = /(Ponta|ポンタ|[dｄ]\s*(?:ポイント|point)|[VＶTＴ]\s*(?:ポイント|point)|楽天\s*(?:ポイント|point)|PayPay\s*(?:ポイント|point)|一休\s*(?:ポイント|point)|ぐるなび\s*(?:ポイント|point)|食べログ\s*(?:ポイント|point)|ホットペッパー\s*(?:ポイント|point))/i;
+  const pointName = (v) => /ponta|ポンタ/i.test(v) ? 'Pontaポイント'
+    : v.replace(/\s+/g, '').replace(/ｄ/, 'd').replace(/[ＶＴ]/, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/point/i, 'ポイント');
   function parsePoint(col, typeCol, text) {
     const t = z2h(`${col} ${text}`).replace(/予約No\s*[:：]\s*\S+/g, ' ').replace(/(\d)[,\s](?=\d{3}\b)/g, '$1');
-    let amount = 0;
+    let amount = 0, type = typeCol;
     const n = z2h(col).replace(/,/g, '').match(/\d+/);
     if (n) amount = Number(n[0]);
     else {
-      const m = t.match(/(?:point|ポイント|ﾎﾟｲﾝﾄ)(?:利用|使用)?\s*[:：]\s*(\d+)/i) || t.match(/(\d+)\s*(?:pt(?![A-Za-z0-9])|ポイント|ﾎﾟｲﾝﾄ)/i);
-      if (m) amount = Number(m[1]);
+      // 「〇〇ポイント: 数」「〇〇ポイント利用 数pt」
+      for (const m of t.matchAll(/(\S{0,12}?(?:point|ポイント|ﾎﾟｲﾝﾄ))(?:利用|使用)?\s*[:：]?\s*(\d+)\s*(?:pt|ポイント|P)?/gi)) {
+        if (Number(m[2]) > 0) { amount = Number(m[2]); if (!type) { const k = m[1].match(POINT_NAME); if (k) type = pointName(k[1]); } break; }
+      }
+      // 「500pt」「500ポイント」だけのとき
+      if (!amount) { const m = t.match(/(\d+)\s*(?:pt(?![A-Za-z0-9])|ポイント|ﾎﾟｲﾝﾄ)/i); if (m) amount = Number(m[1]); }
     }
     if (!(amount > 0)) return { pointType: '', pointAmount: '' };
-    let type = typeCol;
-    if (!type) {
-      const m = t.match(/(Ponta|ポンタ|[dｄ]\s*(?:ポイント|point)|[VＶTＴ]\s*(?:ポイント|point)|楽天\s*(?:ポイント|point)|PayPay\s*(?:ポイント|point)|食べログポイント|ホットペッパーポイント)/i);
-      if (m) type = /ponta|ポンタ/i.test(m[1]) ? 'Pontaポイント' : m[1].replace(/ｄ/, 'd').replace(/[ＶＴ]/, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s*point/i, 'ポイント');
-    }
+    if (!type) { const k = t.match(POINT_NAME); if (k) type = pointName(k[1]); }
     return { pointType: type || '', pointAmount: amount };
   }
+
 
 
   // 卓番は数字だけ（T1→1、C3→3）。「T5・T6」は「5・6」
