@@ -1,6 +1,6 @@
 // オフラインでも開けるようにするための仕組み（ホーム画面に追加したとき用）
 // 画面本体は「ネット優先・だめなら保存分」、ライブラリや字体は「保存分優先」。
-const CACHE = 'yoyaku-v2';
+const CACHE = 'yoyaku-v3';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
