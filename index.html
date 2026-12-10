@@ -207,7 +207,7 @@
   <section class="panel">
     <h2>本日の情報</h2>
     <table class="info-table" id="info">
-      <tr><th><label for="iOsusume">本日のオススメ3品</label></th>
+      <tr><th><label for="iOsusume">本日のオススメ</label></th>
           <td><textarea id="iOsusume" data-info="osusume" rows="3"></textarea></td>
           <th><label for="iWine">本日のワイン</label></th><td><input id="iWine" data-info="wine"></td></tr>
       <tr><th><label for="iNegi">本日のネギ</label></th><td><input id="iNegi" data-info="negi" list="negiList"></td>
@@ -853,7 +853,7 @@
         <thead><tr><th>来店時間</th><th>卓番</th><th>お名前</th><th>人数</th><th>媒体</th><th>備考・鍋の種類・コース</th><th>2h</th><th>ポイント</th><th>アレルギー<br>苦手な食材</th></tr></thead>
         <tbody>${body}</tbody></table>
       <div class="sh-bottom">
-        ${box('本日のオススメ3品', 'osusume')}${box('本日のワイン', 'wine')}
+        ${box('本日のオススメ', 'osusume')}${box('本日のワイン', 'wine')}
         ${box('本日のネギ', 'negi')}${box('その他　全体伝達・引継ぎ', 'memo', 'memo')}
         ${box('本日の前菜', 'zensai')}
       </div>`;
@@ -885,7 +885,7 @@
   function renderSheet(rebuild = false) {
     const sheet = $('#sheet');
     if (rebuild) delete day.sheet;
-    if (day.sheet) { sheet.innerHTML = day.sheet.html; sheet.style.setProperty('--rowh', day.sheet.rowh); sheet.style.setProperty('--boxh', day.sheet.boxh); }
+    if (day.sheet) { sheet.innerHTML = day.sheet.html.replace('本日のオススメ3品', '本日のオススメ'); sheet.style.setProperty('--rowh', day.sheet.rowh); sheet.style.setProperty('--boxh', day.sheet.boxh); }
     else fitSheet();
     sheet.querySelectorAll('td, th, .box > div, .sh-title, .sh-date, .sh-notes span').forEach(el => el.setAttribute('contenteditable', 'true'));
     fitSheetView();
