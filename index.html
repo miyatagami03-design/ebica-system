@@ -661,7 +661,12 @@
       const headers = rows[hi].map((h, i) => String(h).trim() || `列${i+1}`);
       const data = rows.slice(hi + 1).map(r => Object.fromEntries(headers.map((h, i) => [h, r[i] ?? ''])));
       pending = { headers, data, map: guessMapping(headers), docDate };
-      showMapping();
+      // ebicaの出力はいつも同じ形なので、時間と名前の列が見つかればそのまま取り込む（見つからないときだけ列の確認を出す）
+      if (pending.map.time && (pending.map.name || pending.map.kana)) {
+        renderDateChoice(); $('#replaceRows').checked = true;
+        const n = candidateRows().length;
+        $('#doImport').click(); toast(`${n}件の予約を取り込みました`);
+      } else showMapping();
     } catch (err) { toast('読み込みに失敗しました：' + err.message); }
   });
 
