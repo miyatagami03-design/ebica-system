@@ -480,11 +480,23 @@
     // 「大人2 子供1」のような形式は合計する
     return /大人|子供|小人|幼児/.test(t) ? nums.reduce((a, b) => a + Number(b), 0) : Number(nums[0]);
   }
+  // アレルギー：「あり/なし」と中身（えび・いくら トマト など）
   function detectAllergy(text) {
-    if (!text) return { has: 'なし', detail: '' };
-    if (/アレルギー\s*[:：]?\s*(なし|無し|無|ない|特になし)/.test(text) && !/アレルギー\s*[:：]?\s*あり/.test(text)) return { has: 'なし', detail: '' };
-    const m = text.match(/[^。\n]*(アレルギー|アレルゲン|食べられない|苦手|抜き)[^。\n]*/);
-    return m ? { has: 'あり', detail: m[0].trim().slice(0, 60) } : { has: 'なし', detail: '' };
+    const t = String(text || '');
+    if (!/アレルギ|アレルゲン|苦手|食べられない|抜き/.test(t)) return { has: 'なし', detail: '' };
+    if (/アレルギー\s*[:：は]?\s*(なし|無し|無|ない|特になし)/.test(t) && !/アレルギー\s*[:：]?\s*あり/.test(t) && !/●アレルギー/.test(t)) return { has: 'なし', detail: '' };
+    const found = [];
+    // 「えびアレルギー」「えび・かにアレルギー」
+    for (const m of t.matchAll(/([^\s、。:：●【】()（）]{1,12}?)(?:の)?アレルギー/g)) if (!/^(食物|軽い|重い|あり|ご|お)$/.test(m[1])) found.push(m[1]);
+    // 「アレルギー：えび、かに」「アレルギーはえび」
+    for (const m of t.matchAll(/アレルギー\s*(?:[:：]|は)\s*([^\s。●]{1,20})/g)) if (!/^(あり|なし|無し|特になし|有|無)$/.test(m[1])) found.push(m[1]);
+    // 「〇〇抜き」「〇〇が苦手」「〇〇が食べられない」
+    for (const m of t.matchAll(/([^\s、。:：●【】]{1,10})(?:抜き|が苦手|は苦手|が食べられない|は食べられない|NG)/g)) found.push(m[1]);
+    // ネット予約の質問の答え（●アレルギーの印があるとき）：「回答:いくら トマト」
+    if (/●アレルギー|アレルギー.*質問|質問.*アレルギー/.test(t) && !found.length) {
+      for (const m of t.matchAll(/回答\s*[:：]\s*([^:：●]*?)(?=\s*(?:回答|質問)\s*[:：]|$)/g)) if (m[1].trim()) found.push(m[1].trim());
+    }
+    return { has: 'あり', detail: [...new Set(found)].join('、').slice(0, 40) };
   }
   function detectSoup(text) {
     // 先頭は「未確定」扱い。「金曜」「料金」などに反応しないよう、スープ・鍋の近くに書かれたものだけ拾う
@@ -499,20 +511,30 @@
 
   // ebicaのコース名に候補名が含まれていれば候補名にそろえる（「鴨づくしもも」が「もも」にならないよう長い名前を優先）
   function matchCourse(text) {
-    if (!text) return 'フリー';
-    const t = text.replace(/\s/g, '');
-    const hit = settings.courses.filter(c => c && t.includes(c.replace(/\s/g, ''))).sort((a, b) => b.length - a.length)[0];
-    return hit || text;
+    const t = String(text || '').replace(/\s/g, '').replace(/【[^】]*リゾット[^】]*】/g, '');
+    if (!t) return 'フリー';
+    const base = /比べ/.test(t) ? '食べ比べ' : /もも|モモ/.test(t) ? 'もも' : /ロース/.test(t) ? 'ロース' : /火鍋/.test(t) ? '火鍋' : '';
+    if (!base) {
+      const hit = settings.courses.filter(c => c && t.includes(c.replace(/\s/g, ''))).sort((a, b) => b.length - a.length)[0];
+      return hit || (/フリー|席のみ/.test(t) ? 'フリー' : text.replace(/【[^】]*リゾット[^】]*】/g, '').trim() || 'フリー');
+    }
+    if (base === '火鍋') return '火鍋';
+    const prefix = /づくし|尽くし/.test(t) ? '鴨づくし' : /極み/.test(t) ? '極み' : '';
+    return prefix + base;
   }
 
   // ポイント利用：種類と数。列がなければ備考から「dポイント 500pt」のような書き方を拾う
   const POINT_TYPES = ['Pontaポイント', 'dポイント', 'Vポイント', '楽天ポイント', 'PayPayポイント'];
   function parsePoint(col, typeCol, text) {
-    const t = z2h(`${col} ${text}`);
+    const t = z2h(`${col} ${text}`).replace(/予約No\s*[:：]\s*\S+/g, ' ');
     let amount = '';
     const n = z2h(col).replace(/,/g, '').match(/\d+/);
     if (n) amount = Number(n[0]);
-    else { const m = t.replace(/,/g, '').match(/(\d+)\s*(pt|ポイント|ﾎﾟｲﾝﾄ)/i); if (m) amount = Number(m[1]); }
+    else {
+      const u = t.replace(/(\d)[,\s](?=\d{3}\b)/g, '$1');
+      const m = u.match(/(\d+)\s*(pt(?![A-Za-z0-9])|ポイント|ﾎﾟｲﾝﾄ)/i) || u.match(/ポイント(?:利用|使用)?\s*[:：]?\s*(\d+)/);
+      if (m) amount = Number(m[1]);
+    }
     if (!amount) amount = '';
     let type = typeCol;
     if (!type) {
@@ -523,36 +545,62 @@
   }
 
   // 卓番は数字だけ（T1→1、C3→3）。「T5・T6」は「5・6」
-  const seatNo = (v) => z2h(v).replace(/[A-Za-zＡ-Ｚａ-ｚ卓番席\s]/g, '').replace(/[,、\/]/g, '・');
+  const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+  const seatNo = (v) => {
+    const t = z2h(v).replace(/[①-⑳]/g, c => String(CIRCLED.indexOf(c) + 1));
+    const nums = t.match(/\d+/g);
+    return nums ? nums.join('・') : '';
+  };
   // 媒体の書き方をそろえる
-  const mediaName = (v) => /電話|^tel$|^ＴＥＬ$/i.test(String(v).trim()) ? 'TEL' : v;
+  const MEDIA = [[/食べログ|tabelog/i, '食べログ'], [/ホットペッパー|hot\s*pepper|HPG/i, 'ホットペッパー'], [/ぐるなび/, 'ぐるなび'],
+    [/一休/, '一休'], [/retty/i, 'Retty'], [/ozmall|オズモール/i, 'OZmall'], [/google|グーグル/i, 'Google'], [/instagram|インスタ/i, 'Instagram'],
+    [/line/i, 'LINE'], [/電話|^tel$|ＴＥＬ/i, 'TEL'], [/ウォークイン|飛び込み|当日/, '当日']];
+  // 媒体：列に書いてあればそれを、なければ備考などから探す（電話→TEL）
+  const mediaName = (v, text = '') => {
+    for (const src of [String(v || '').trim(), String(text || '')]) {
+      if (!src) continue;
+      for (const [re, name] of MEDIA) if (re.test(src)) return name;
+    }
+    return String(v || '').trim();
+  };
   // ひらがな→カタカナ
   const toKata = (v) => String(v || '').replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
   // PDFに出す名前：カタカナの苗字だけ（フリガナがなければ名前の苗字）
+  const notName = (v) => !v || /^[\d\-\s()（）+]+$/.test(v) || /予約者|^様$/.test(v);
   function surname(r) {
-    const src = (r.kana || '').trim() || (r.name || '').trim();
+    const k = (r.kana || '').trim(), n = (r.name || '').replace(/[\d\-]{6,}/g, '').trim();
+    const src = !notName(k) ? k : !notName(n) ? n : '';
     return toKata(src.split(/[\s　]+/)[0] || '');
   }
   // PDFに出すコースの略し方：金比べ・金もも・紅ロース・【づくし】金比べ・【極み】金比べ・（　　）比べ・F
+  // PDFの備考：誕生日・記念日・プレートなど、お店が準備することだけ残す
+  const NOTE_KEEP = /誕生日|記念日|プレート|ケーキ|サプライズ|お祝い|祝い|花束|メッセージ|ベビーカー|子供椅子|子ども椅子|キッズ|車椅子|車いす|ペット/;
   function sheetNote(note) {
-    const skip = /アレルギ|アレルゲン|苦手|食べられない|抜き|2時間|２時間|120分|１２０分|2h|飲み放題|飲放|ポイント|\d+\s*pt|スープ|金鍋|紅鍋/i;
-    return String(note || '').split(/[\s\/／。、,，]+/).filter(x => x && !skip.test(x)).join(' ');
+    let t = String(note || '');
+    // ネット予約の質問文（答えがないもの）と決まり文句を消す
+    t = t.replace(/質問と回答\s*[:：]?/g, ' ').replace(/質問\s*[:：][^]*?(?=回答\s*[:：]|$)/g, ' ').replace(/回答\s*[:：]/g, ' ');
+    t = t.replace(/予約No\s*[:：]\s*\S+/g, ' ').replace(/プラン(名|料金)\s*[:：][^●]*?(?=\s\S+\s*[:：]|$)/g, ' ');
+    const out = t.split(/[\s\/／。、,，●]+/).filter(x => x && NOTE_KEEP.test(x) && !/備考欄|ご希望のメッセージ|メッセージ付き|円/.test(x));
+    return [...new Set(out)].join(' ');
   }
   function courseCode(r) {
     const c = String(r.course || '').replace(/\s/g, '');
-    if (!c || /フリー|ふりー|^F$/i.test(c)) return 'F';
-    const base = /比べ/.test(c) ? '比べ' : /もも/.test(c) ? 'もも' : /ロース/.test(c) ? 'ロース' : '';
-    if (!base) return r.course;
-    const prefix = /鴨|づくし|尽くし/.test(c) ? '【づくし】' : /極み/.test(c) ? '【極み】' : '';
+    const risotto = r.risotto ? '（リゾット）' : '';
+    if (!c || /フリー|ふりー|^F$/i.test(c)) return 'F' + risotto;
+    const base = /比べ/.test(c) ? '比べ' : /もも|モモ/.test(c) ? 'もも' : /ロース/.test(c) ? 'ロース' : '';
+    if (!base) return r.course + risotto;
+    const prefix = /づくし|尽くし/.test(c) ? '【づくし】' : /極み/.test(c) ? '【極み】' : '';
     const soup = r.soup && r.soup !== settings.soups[0] ? r.soup : '（　　）';
-    return prefix + soup + base;
+    return prefix + soup + base + risotto;
   }
 
   function toRow(src, map) {
     const g = (k) => map[k] ? String(src[map[k]] ?? '').trim() : '';
-    const course = g('course');
     const note = [g('note'), g('note2')].filter(Boolean).join(' / ');
-    const all = `${course} ${note}`;
+    // コース：コースの列がなければ、ネット予約の「プラン名:」から
+    const plan = (note.match(/プラン名\s*[:：]\s*(.+?)(?=\s*プラン料金|\s*質問|\s*\S+\s*[:：]|$)/) || [])[1] || '';
+    const course = [g('course'), plan].filter(Boolean).join(' ');
+    const all = `${course} ${note} ${g('name')} ${g('media')}`;
     const time = parseTime(g('time'));
     const end = parseTime(g('end'));
     let twoHour = /2時間制|２時間制|120分|2h制/i.test(all);
@@ -561,8 +609,9 @@
     const pt = parsePoint(g('point'), g('pointType'), note);
     return {
       id: Math.random().toString(36).slice(2),
-      time, end, name: g('name').replace(/\s*様$/, ''), kana: '', people: parsePeople(g('people')),
-      seat: seatNo(g('seat')), twoHour, media: mediaName(g('media')),
+      time, end, name: g('name').replace(/\s*様$/, '').replace(/[\d\-]{6,}/g, '').trim(), kana: '', people: parsePeople(g('people')),
+      seat: seatNo(g('seat')), twoHour, media: mediaName(g('media'), all),
+      risotto: /リゾット/.test(all),
       pointType: pt.pointType, pointAmount: pt.pointAmount,
       course: matchCourse(course),
       nomihodai: /飲み放題|飲放|のみほうだい/.test(all),
@@ -570,7 +619,7 @@
       allergy: allergy.has, allergyDetail: allergy.detail,
       note,
       _date: parseDate(g('date')),
-      ...(() => { const k = g('kana').replace(/\s*様$/, ''); return { kana: k ? toKata(k.split(/[\s　]+/)[0]) : '' }; })(),
+      ...(() => { const k = g('kana').replace(/\s*様$/, '').replace(/[\d\-]{6,}/g, '').trim(); return { kana: k && !notName(k) ? toKata(k.split(/[\s　]+/)[0]) : '' }; })(),
     };
   }
 
@@ -695,7 +744,8 @@
           ${r.name && r.name !== surname(r) ? `<div class="sub">${esc(r.name)}</div>` : ''}</td>
         <td class="w-num"><input data-f="people" value="${esc(r.people)}" inputmode="numeric" class="w-num"></td>
         <td><input data-f="media" value="${esc(r.media)}"></td>
-        <td><input data-f="course" value="${esc(r.course)}" list="courseList"></td>
+        <td><input data-f="course" value="${esc(r.course)}" list="courseList">
+          <label class="sub"><input type="checkbox" data-f="risotto" ${r.risotto ? 'checked' : ''}> リゾット</label></td>
         <td class="c"><input type="checkbox" data-f="nomihodai" ${r.nomihodai ? 'checked' : ''} aria-label="飲み放題"></td>
         <td><select data-f="soup">${soupOpts.map(s => `<option ${s === r.soup ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></td>
         <td class="c"><input type="checkbox" data-f="twoHour" ${r.twoHour ? 'checked' : ''} aria-label="2時間制">
@@ -789,7 +839,7 @@
     const cell = (r) => {
       const nx = nextAtSeat(r);
       const memo = [courseCode(r), r.nomihodai ? 'FD' : ''].filter(Boolean)
-        .map(x => `<span class="nw big">${esc(x)}</span>`).join('　');
+        .map(x => `<span class="big">${esc(x)}</span>`).join('　');
       const pt = r.pointType || r.pointAmount;
       return `<tr>
         <td class="time">${esc(r.time)}</td>
@@ -799,8 +849,8 @@
         <td class="small">${esc(r.media)}</td>
         <td><div>${memo}</div>${sheetNote(r.note) ? `<div class="small">${esc(sheetNote(r.note))}</div>` : ''}</td>
         <td class="c">${r.twoHour ? `<span class="big">2h</span>${nx ? `<div class="small nw">次${esc(nx.time)}</div>` : ''}` : ''}</td>
-        <td class="${pt ? 'pt' : ''} small">${pt ? `${esc(r.pointType)}<div class="big">${r.pointAmount !== '' ? esc(Number(r.pointAmount).toLocaleString('ja-JP')) + 'pt' : ''}</div>` : ''}</td>
-        <td class="${r.allergy === 'あり' ? 'allergy' : ''}">${r.allergy === 'あり' ? `<span class="big">あり</span> <span class="small">${esc(r.allergyDetail)}</span>` : ''}</td></tr>`;
+        <td class="${pt ? 'pt' : ''} small">${pt ? `${esc(r.pointType)}<div class="big">${r.pointAmount !== '' ? esc(Number(r.pointAmount).toLocaleString('ja-JP')) + 'pt' : '<span style="font-weight:400">＿＿＿pt</span>'}</div>` : ''}</td>
+        <td>${r.allergy === 'あり' ? (r.allergyDetail ? `<span class="big">${esc(r.allergyDetail)}</span>` : '<span class="big">あり</span><div class="small">内容を確認</div>') : ''}</td></tr>`;
     };
     const blank = () => `<tr><td></td><td></td>
       <td><div class="name"><span></span><span>様</span></div></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
