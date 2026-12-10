@@ -644,7 +644,7 @@
     const plan = (note.match(/プラン名\s*[:：]\s*(.+?)(?=\s*プラン料金|\s*質問|\s*\S+\s*[:：]|$)/) || [])[1] || '';
     // コース欄の「2」「9500」「8000円」（数や値段）は除く
     const courseCol = g('course').replace(/\s*[\d,，]+\s*円?\s*/g, ' ').trim();
-    const course = [courseCol, plan].filter(Boolean).join(' ') || (/コース(検討中|未定|未確定)/.test(note) ? '検討中' : '');
+    const course = [courseCol, plan].filter(Boolean).join(' ');
     const all = `${course} ${note} ${g('name')} ${g('media')}`;
     const time = parseTime(g('time'));
     // 終了時間：列がなければ時間欄の「〜19:25」から
@@ -656,7 +656,7 @@
     return {
       id: Math.random().toString(36).slice(2),
       time, end, name: cleanName(g('name')), kana: '', people: parsePeople(g('people')),
-      seat: seatNo(g('seat')), twoHour, media: mediaName(g('media'), all) || (/Web予約|ネット予約|WEB/i.test(all) ? 'Web' : (map.media ? '' : 'TEL')),
+      seat: seatNo(g('seat')), twoHour, media: mediaName(g('media'), all) || (/Web予約|ネット予約|WEB/i.test(all) ? 'Web' : (map.media ? '' : 'ebica')),
       risotto: /リゾット/.test(all.replace(/\s/g, '')),
       pointType: pt.pointType, pointAmount: pt.pointAmount,
       course: matchCourse(course),
