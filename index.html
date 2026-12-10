@@ -115,13 +115,13 @@
   /* 印刷用の表（PDFと同じ表を画面に出して、字をタップで直せる） */
   .sheet-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   .sheet-tools .muted { flex: 1 1 260px; font-size: 13px; }
-  #sheetWrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  #sheetPage { width: 760px; margin: 0 auto; box-shadow: 0 1px 8px rgba(0,0,0,.35); }
+  #sheetWrap { overflow: hidden; margin: 0 auto; }
+  #sheetPage { width: 760px; transform-origin: top left; box-shadow: 0 1px 8px rgba(0,0,0,.35); }
   #sheetPage #sheet { position: static; left: auto; }
   #sheet [contenteditable]:focus { outline: 2px solid #1a73e8; outline-offset: -2px; }
 
   /* PDF用の用紙（A4縦・紙の予約一覧表と同じ形）。テーマに関係なく白地に黒で固定 */
-  #sheet { position: fixed; left: -20000px; top: 0; width: 760px; min-height: 1075px; padding: 14px 16px; box-sizing: border-box;
+  #sheet { position: fixed; left: -20000px; top: 0; width: 760px; height: 1075px; overflow: hidden; padding: 14px 16px; box-sizing: border-box;
     display: flex; flex-direction: column; background: #ffffff; color: #000000;
     font-family: "Meiryo", "メイリオ", "BIZ UDPGothic", sans-serif; font-size: 13px; line-height: 1.3; }
   #sheet * { color: #000000; }
@@ -132,7 +132,8 @@
   #sheet table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; }
   #sheet th, #sheet td { border: 1px solid #000; padding: 1px 4px; vertical-align: middle; text-align: left; background: #ffffff; }
   #sheet th { font-size: 10.5px; font-weight: 700; text-align: center; line-height: 1.2; padding: 3px 2px; background: #ffffff; }
-  #sheet .sh-list td { height: var(--rowh, 27px); word-break: break-all; overflow: hidden; }
+  #sheet .sh-list td { height: var(--rowh, 27px); word-break: break-all; overflow: hidden; line-height: 1.1; padding-top: 0; padding-bottom: 0; }
+  #sheet .sh-list .next { font-size: 9.5px; line-height: 1; white-space: nowrap; }
   #sheet .c { text-align: center; }
   #sheet .nw { white-space: nowrap; word-break: keep-all; }
   #sheet .time { font-size: 14px; font-weight: 700; text-align: center; white-space: nowrap; }
@@ -140,7 +141,7 @@
   #sheet .name span:last-child { font-size: 10px; flex: none; }
   #sheet .big { font-size: 14px; font-weight: 700; }
   #sheet .small { font-size: 10.5px; line-height: 1.2; }
-  #sheet .sh-bottom { flex: 1; min-height: var(--boxh, 200px); display: grid; grid-template-columns: 1fr 1.25fr; grid-template-rows: 1.3fr 0.7fr 1fr; margin-top: 8px;
+  #sheet .sh-bottom { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr 1.25fr; grid-template-rows: 1.3fr 0.7fr 1fr; margin-top: 8px;
     border: 1px solid #000; }
   #sheet .box { border: 1px solid #000; padding: 3px 6px; min-height: 0; overflow: hidden; }
   #sheet .box b { display: block; font-size: 10.5px; font-weight: 700; }
@@ -782,7 +783,7 @@
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
   function jpDate(d) { const [y, m, dd] = d.split('-').map(Number); const w = WEEK[new Date(y, m - 1, dd).getDay()]; return `${y}年${m}月${dd}日（${w}）`; }
   // 開店17:00〜ラスト22:00。30分ごとの枠に予約を入れ、各枠に飛び込み用の空き行を残す
-  const SHEET_ROWS = 26;
+  const SHEET_ROWS = 28; // 紙の予約一覧表と同じ行数（予約がこれより多い日だけ行を足して細くする）
   const SLOT_START = 17 * 60, SLOT_END = 21 * 60 + 30, SLOT_STEP = 30;
   // 予約を30分ごとの枠に入れ、全部で total 行になるよう空き行を配る。
   // 空き行はまず混む時間（18時台・19時台）から1行ずつ、残りも18・19時台に多めに。
@@ -808,14 +809,9 @@
   // A4縦1枚に収める：はみ出すときは空き行を減らし、それでもだめなら行と下の欄を詰める
   function fitSheet() {
     const sheet = $('#sheet'); const n = sortedRows().length;
-    for (const [rowh, boxh] of [[27, 200], [24, 170], [21, 150], [19, 130]]) {
-      sheet.style.setProperty('--rowh', rowh + 'px'); sheet.style.setProperty('--boxh', boxh + 'px');
-      for (let total = Math.max(SHEET_ROWS, n + 6); total >= n; total--) {
-        buildSheet(total);
-        if (sheet.scrollHeight <= 1075) return;
-      }
-    }
-    // ここまで来たら画像ごと縮めて1枚に入れる（makePdf側）
+    const rowh = n > SHEET_ROWS ? Math.max(15, Math.floor(27 * SHEET_ROWS / n)) : 27;
+    sheet.style.setProperty('--rowh', rowh + 'px');
+    buildSheet(Math.max(SHEET_ROWS, n));
   }
   function buildSheet(totalRows = SHEET_ROWS) {
     const rows = sortedRows(); const info = day.info;
@@ -834,7 +830,7 @@
         <td class="c big">${esc(r.people)}</td>
         <td class="small">${esc(r.media)}</td>
         <td><div>${memo}</div>${sheetNote(r.note) ? `<div class="small">${esc(sheetNote(r.note))}</div>` : ''}</td>
-        <td class="c">${r.twoHour ? `<span class="big">2h</span>${nx ? `<div class="small nw">次${esc(nx.time)}</div>` : ''}` : ''}</td>
+        <td class="c">${r.twoHour ? `<span class="big">2h</span>${nx ? `<div class="next">次${esc(nx.time)}</div>` : ''}` : ''}</td>
         <td class="${pt ? 'pt' : ''} small">${pt ? `${esc(r.pointType)}<div class="big">${r.pointAmount !== '' ? esc(Number(r.pointAmount).toLocaleString('ja-JP')) + 'pt' : ''}</div>` : ''}</td>
         <td>${r.allergy === 'あり' && r.allergyDetail ? `<span class="big">${esc(r.allergyDetail)}</span>` : ''}</td></tr>`;
     };
@@ -866,12 +862,12 @@
     // フォントの読み込みを待ってから画像にする
     try { await Promise.all([document.fonts.load('400 14px "BIZ UDPGothic"'), document.fonts.load('700 14px "BIZ UDPGothic"')]); await document.fonts.ready; } catch {}
     // 確認画面で直した表をそのまま使う。撮るときだけ画面の外（縮小なし）に出す
-    const sheet = $('#sheet'), page = $('#sheetPage'), zoom = page.style.zoom;
+    const sheet = $('#sheet'), page = $('#sheetPage');
     document.activeElement?.blur?.();
-    page.style.zoom = ''; document.body.append(sheet);
+    document.body.append(sheet);
     let canvas;
     try { canvas = await html2canvas(sheet, { scale: 2, backgroundColor: '#ffffff', logging: false }); }
-    finally { page.append(sheet); page.style.zoom = zoom; }
+    finally { page.append(sheet); }
     const pdf = new jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pw = 210, ph = 297, m = 6;
     // 縦横どちらもはみ出さない倍率で縮小 → 何組あっても1枚（A4縦）
@@ -885,6 +881,7 @@
   function renderSheet(rebuild = false) {
     const sheet = $('#sheet');
     if (rebuild) delete day.sheet;
+    if (day.sheet && day.sheet.v !== 2) delete day.sheet;
     if (day.sheet) { sheet.innerHTML = day.sheet.html.replace('本日のオススメ3品', '本日のオススメ'); sheet.style.setProperty('--rowh', day.sheet.rowh); sheet.style.setProperty('--boxh', day.sheet.boxh); }
     else fitSheet();
     sheet.querySelectorAll('td, th, .box > div, .sh-title, .sh-date, .sh-notes span').forEach(el => el.setAttribute('contenteditable', 'true'));
@@ -892,13 +889,17 @@
   }
   function keepSheet() {
     const sheet = $('#sheet');
-    day.sheet = { html: sheet.innerHTML, rowh: sheet.style.getPropertyValue('--rowh'), boxh: sheet.style.getPropertyValue('--boxh') };
+    day.sheet = { v: 2, html: sheet.innerHTML, rowh: sheet.style.getPropertyValue('--rowh'), boxh: sheet.style.getPropertyValue('--boxh') };
     saveDay();
   }
   $('#sheet').addEventListener('input', keepSheet);
   function fitSheetView() {
-    const k = Math.min(1, $('#sheetWrap').clientWidth / 770);
-    $('#sheetPage').style.zoom = k < 1 ? String(k) : '';
+    // 縮小は transform で（Safari の zoom は大きさの計算がずれるため）
+    const wrap = $('#sheetWrap');
+    const k = Math.min(1, (wrap.parentElement.clientWidth - 10) / 770);
+    $('#sheetPage').style.transform = `scale(${k})`;
+    wrap.style.width = Math.ceil(770 * k) + 'px'; wrap.style.height = Math.ceil(1085 * k) + 'px';
+    $('#sheetPage').style.margin = `${5 * k}px`;
   }
   window.addEventListener('resize', fitSheetView);
   $('#pvReset').addEventListener('click', (e) => confirmTwice(e.currentTarget, 'もう一度押すと作り直します', () => { renderSheet(true); saveDay(); }));
