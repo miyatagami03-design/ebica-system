@@ -98,11 +98,9 @@
   #sheet th, #sheet td { border: 1px solid #000; padding: 1px 4px; vertical-align: middle; text-align: left; background: #ffffff; }
   #sheet th { font-size: 10.5px; font-weight: 700; text-align: center; line-height: 1.2; padding: 3px 2px; background: #eeeeee; }
   #sheet .sh-list td { height: 27px; word-break: break-all; overflow: hidden; }
-  #sheet .sh-list tr.slot-top td { border-top: 2px solid #000; }
   #sheet .c { text-align: center; }
   #sheet .nw { white-space: nowrap; word-break: keep-all; }
   #sheet .time { font-size: 14px; font-weight: 700; text-align: center; white-space: nowrap; }
-  #sheet .time.ghost { color: #b5b5b5; font-weight: 400; font-size: 12px; }
   #sheet .name { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: 14px; }
   #sheet .name span:last-child { font-size: 10px; flex: none; }
   #sheet .big { font-size: 14px; font-weight: 700; }
@@ -632,17 +630,22 @@
       const i = m == null ? slots.length - 1 : Math.min(slots.length - 1, Math.max(0, Math.floor((m - SLOT_START) / SLOT_STEP)));
       slots[i].rows.push(r);
     }
+    // 残りの空き行は混む時間（18時台・19時台）に多めに配る
     let left = SHEET_ROWS - slots.reduce((a, s) => a + s.rows.length + s.blank, 0);
-    for (let i = 0; left > 0; i = (i + 1) % slots.length, left--) slots[i].blank++;
+    const weight = (t) => (t >= 18 * 60 && t < 20 * 60) ? 3 : 1;
+    for (; left > 0; left--) {
+      let best = slots[0];
+      for (const sl of slots) if (weight(sl.t) / (sl.blank + 1) > weight(best.t) / (best.blank + 1)) best = sl;
+      best.blank++;
+    }
     return slots;
   }
-  const hhmm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
   function buildSheet() {
     const rows = sortedRows(); const info = day.info;
     const total = rows.reduce((a, r) => a + (Number(r.people) || 0), 0);
     const [, mo, dd] = currentDate.split('-').map(Number);
     const w = WEEK[new Date(currentDate + 'T00:00:00').getDay()];
-    const cell = (r, first) => {
+    const cell = (r) => {
       const nx = nextAtSeat(r);
       const memo = [
         r.course ? `<span class="big">${esc(r.course)}</span>` : '',
@@ -651,7 +654,7 @@
         r.twoHour ? `2時間制${nx ? `（次 ${esc(nx.time)}〜）` : ''}` : '',
       ].filter(Boolean).map(x => `<span class="nw">${x}</span>`).join('　');
       const pt = r.pointType || r.pointAmount;
-      return `<tr class="${first ? 'slot-top' : ''}">
+      return `<tr>
         <td class="time">${esc(r.time)}</td>
         <td class="c nw big">${esc(r.seat)}</td>
         <td><div class="name"><span>${esc(r.name)}</span><span>様</span></div></td>
@@ -662,11 +665,11 @@
         <td class="${r.allergy === 'あり' ? 'allergy' : ''}">${r.allergy === 'あり' ? `<span class="big">あり</span> <span class="small">${esc(r.allergyDetail)}</span>` : ''}</td>
         <td></td></tr>`;
     };
-    const blank = (t, first) => `<tr class="${first ? 'slot-top' : ''}"><td class="time ghost">${first ? hhmm(t) : ''}</td><td></td>
+    const blank = () => `<tr><td></td><td></td>
       <td><div class="name"><span></span><span>様</span></div></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`;
     const body = slotRows(rows).map(s =>
-      s.rows.map((r, i) => cell(r, i === 0)).join('') +
-      Array.from({ length: s.blank }, (_, i) => blank(s.t, s.rows.length === 0 && i === 0)).join('')).join('');
+      s.rows.map(r => cell(r)).join('') +
+      Array.from({ length: s.blank }, blank).join('')).join('');
     const box = (label, v, cls = '') => `<div class="box ${cls}"><b>【${label}】</b><div>${esc(v || '')}</div></div>`;
     $('#sheet').innerHTML = `
       <div class="sh-title">予約一覧表</div>
