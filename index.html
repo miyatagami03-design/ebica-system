@@ -136,8 +136,9 @@
   #sheet * { color: #000000; }
   #sheet .sh-title { text-align: center; font-size: 18px; font-weight: 700; letter-spacing: 0.2em; }
   #sheet .sh-date { text-align: center; font-size: 24px; font-weight: 700; margin: 2px 0 4px; }
-  #sheet .sh-notes { display: flex; justify-content: space-between; align-items: flex-end; font-size: 11px; margin-bottom: 3px; }
+  #sheet .sh-notes { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; font-size: 11px; margin-bottom: 3px; }
   #sheet .sh-notes .sum { font-size: 13px; font-weight: 700; }
+  #sheet .sh-notes span:last-child { text-align: right; }
   #sheet table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; }
   #sheet th, #sheet td { border: 1px solid #000; padding: 1px 4px; vertical-align: middle; text-align: left; background: #ffffff; }
   #sheet th { font-size: 10.5px; font-weight: 700; text-align: center; line-height: 1.2; padding: 3px 2px; background: #ffffff; }
@@ -260,7 +261,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.1（2026/12/11）';
+  const APP_VERSION = 'ver 1.2（2026/12/11）';
   $('#ver').textContent = APP_VERSION;
 
   // お知らせ表示（alertの代わり。埋め込み表示ではalertが出ないため）
@@ -856,7 +857,7 @@
     $('#sheet').innerHTML = `
       <div class="sh-title">予約一覧表</div>
       <div class="sh-date">${mo}月${dd}日（${w}）</div>
-      <div class="sh-notes"><span>困ったら1Fへ伝達</span><span class="sum">${rows.length}組 ${total}名</span><span>アレルギーはすぐ1Fへ伝達</span></div>
+      <div class="sh-notes"><span></span><span class="sum">${rows.length}組 ${total}名</span><span>アレルギーはすぐ1Fへ伝達</span></div>
       <table class="sh-list"><colgroup><col style="width:7.5%"><col style="width:5%"><col style="width:13.5%"><col style="width:5%"><col style="width:8%">
         <col style="width:31%"><col style="width:7.5%"><col style="width:9.5%"><col style="width:13%"></colgroup>
         <thead><tr><th>来店時間</th><th>卓番</th><th>お名前</th><th>人数</th><th>媒体</th><th>備考・鍋の種類・コース</th><th>2h</th><th>ポイント</th><th>アレルギー<br>苦手な食材</th></tr></thead>
@@ -895,7 +896,7 @@
     const sheet = $('#sheet');
     if (rebuild) delete day.sheet;
     if (day.sheet && day.sheet.v !== 3) delete day.sheet;
-    if (day.sheet) { sheet.innerHTML = day.sheet.html.replace('本日のオススメ3品', '本日のオススメ'); sheet.style.setProperty('--rowh', day.sheet.rowh); sheet.style.setProperty('--boxh', day.sheet.boxh); }
+    if (day.sheet) { sheet.innerHTML = day.sheet.html.replace('本日のオススメ3品', '本日のオススメ').replace('<span contenteditable="true">困ったら1Fへ伝達</span>', '<span contenteditable="true"></span>'); sheet.style.setProperty('--rowh', day.sheet.rowh); sheet.style.setProperty('--boxh', day.sheet.boxh); }
     else fitSheet();
     sheet.querySelectorAll('td, th, .box > div, .sh-title, .sh-date, .sh-notes span').forEach(el => el.setAttribute('contenteditable', 'true'));
     fitSheetView();
