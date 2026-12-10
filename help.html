@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>予約表の使い方</title>
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #1f1f1f; --muted: #6b6b6b;
+    --line: #dddad3; --accent: #b4462b; --accent-ink: #ffffff; --soft: #f1eee8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1a18; --panel: #252420; --ink: #ecebe7; --muted: #a7a49c;
+      --line: #3c3a35; --accent: #e07a5f; --accent-ink: #1b1a18; --soft: #2e2d28;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Meiryo", "メイリオ", "BIZ UDPGothic", "Hiragino Sans", sans-serif; font-size: 17px; line-height: 1.75; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line);
+    padding: 10px 16px; padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; flex: 1; }
+  a.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 16px; border-radius: 6px;
+    background: var(--accent); color: var(--accent-ink); text-decoration: none; font-weight: 700; }
+  main { max-width: 820px; margin: 0 auto; padding: 16px; }
+  nav { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; margin-bottom: 20px; }
+  nav ol { margin: 0; padding-left: 1.4em; }
+  nav a { color: var(--ink); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 20px 16px; margin-bottom: 20px; }
+  h2 { font-size: 20px; margin: 14px 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+  h3 { font-size: 17px; margin: 18px 0 4px; }
+  ol.steps { padding-left: 0; list-style: none; counter-reset: st; margin: 8px 0; }
+  ol.steps > li { counter-increment: st; position: relative; padding: 10px 0 10px 48px; border-bottom: 1px solid var(--line); }
+  ol.steps > li:last-child { border-bottom: 0; }
+  ol.steps > li::before { content: counter(st); position: absolute; left: 0; top: 10px; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--ink); color: var(--bg); font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  ol.steps > li > b:first-child { display: block; font-size: 18px; }
+  .btnname { display: inline-block; border: 1px solid var(--line); background: var(--soft); border-radius: 4px; padding: 0 6px; font-weight: 700; white-space: nowrap; }
+  .note { background: var(--soft); border-radius: 6px; padding: 8px 12px; margin: 8px 0; font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 16px; }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); white-space: nowrap; }
+  td.code { font-weight: 700; white-space: nowrap; }
+  ul { padding-left: 1.3em; margin: 6px 0; }
+  .muted { color: var(--muted); font-size: 15px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>予約表の使い方</h1>
+  <a class="btn" href="./">予約表にもどる</a>
+</header>
+<main>
+  <nav>
+    <ol>
+      <li><a href="#start">はじめに（iPadに入れる）</a></li>
+      <li><a href="#daily">毎日の使い方</a></li>
+      <li><a href="#fix">表を直す・手で書き足す</a></li>
+      <li><a href="#read">表の見方（略し方）</a></li>
+      <li><a href="#trouble">困ったとき</a></li>
+    </ol>
+  </nav>
+
+  <section id="start">
+    <h2>1. はじめに（iPadに入れる）</h2>
+    <p>Safariで次のページを開きます。</p>
+    <p><b>https://miyatagami03-design.github.io/ebica-system/</b></p>
+    <p>画面上の <span class="btnname">共有</span>（四角から矢印が出ているマーク）→ <span class="btnname">ホーム画面に追加</span> を押すと、ホーム画面にアイコンができます。次からはアイコンから開けます。</p>
+    <div class="note">入力した内容は<b>そのiPadの中</b>に保存されます。ほかのiPadやスマホからは見えません。Safariの「履歴とWebサイトデータを消去」をすると消えるので注意してください。</div>
+  </section>
+
+  <section id="daily">
+    <h2>2. 毎日の使い方</h2>
+    <ol class="steps">
+      <li><b>ebicaから予約をPDFで出す</b>
+        ebicaでその日の予約一覧をPDFで出力し、iPadの「ファイル」に保存します。</li>
+      <li><b>PDFを読み込む</b>
+        予約表を開いて <span class="btnname">ebicaのPDF/CSVを読み込む</span> を押し、さっきのPDFを選びます。
+        「○件の予約を取り込みました」と出たら完了です。日付はPDFに書いてある日に自動で切り替わります。</li>
+      <li><b>本日の情報を書く</b>
+        「本日の情報」の欄に、オススメ・ワイン・ジェラート・ネギ・前菜・その他（全体伝達・引継ぎ）を書きます。
+        <br>オススメ・ワイン・ジェラート・ネギ・前菜は<b>前の日の内容が最初から入っています</b>。変わったところだけ書き換えてください。「その他」は毎日空からです。</li>
+      <li><b>印刷用の表を確認する</b>
+        下の「印刷用の表」が、印刷されるものとまったく同じです。おかしい所がないか見てください（直し方は<a href="#fix">3</a>）。</li>
+      <li><b>PDFとして保存して印刷</b>
+        <span class="btnname">PDFとして保存</span> を押します。「PDFができました」と出たら <span class="btnname">共有・印刷</span> →
+        <span class="btnname">プリント</span> で印刷します（「ファイルに保存」も選べます）。A4縦1枚・白黒で印刷できます。</li>
+    </ol>
+  </section>
+
+  <section id="fix">
+    <h2>3. 表を直す・手で書き足す</h2>
+    <ul>
+      <li>印刷用の表の字は、<b>タップするとそのまま書き換えられます</b>。名前・コース・卓番・アレルギーなど、どこでも直せます。</li>
+      <li>電話で入った予約などは、<b>空いている行に直接書き足して</b>ください。</li>
+      <li>書いた内容は自動で保存されます。アプリを閉じても残ります。</li>
+      <li>上の「○組 ○名」は自動では変わりません。手で書き足したときは、その数字もタップして直してください。</li>
+    </ul>
+    <div class="note">次のときは表が作り直され、<b>手で直した所は消えます</b>。
+      <ul>
+        <li>ebicaのPDFを読み込み直したとき</li>
+        <li><span class="btnname">手直しを消して作り直す</span> を2回押したとき</li>
+      </ul>
+      ebicaで予約が増えたときは、PDFを出し直して読み込み直し、手で直した所をもう一度直してください。</div>
+  </section>
+
+  <section id="read">
+    <h2>4. 表の見方（略し方）</h2>
+    <h3>備考・鍋の種類・コース</h3>
+    <table>
+      <tr><th>書き方</th><th>意味</th></tr>
+      <tr><td class="code">金比べ</td><td>食べ比べコース・金スープ</td></tr>
+      <tr><td class="code">金もも</td><td>もも肉コース・金スープ</td></tr>
+      <tr><td class="code">紅ロース</td><td>ロース肉コース・紅スープ</td></tr>
+      <tr><td class="code">【づくし】金比べ</td><td>鴨づくしコース（食べ比べ・金スープ）</td></tr>
+      <tr><td class="code">【極み】金比べ</td><td>極みコース（食べ比べ・金スープ）</td></tr>
+      <tr><td class="code">（　　）比べ</td><td>スープがまだ決まっていない（決まったら書き込む）</td></tr>
+      <tr><td class="code">F</td><td>フリー（席のみ・コース検討中）</td></tr>
+      <tr><td class="code">FD</td><td>飲み放題つき</td></tr>
+      <tr><td class="code">（リゾット）</td><td>トリュフチーズリゾットで〆るコース</td></tr>
+      <tr><td class="code">BDプレート:〇〇</td><td>メッセージ付きデザートプレートの希望（〇〇がメッセージ）</td></tr>
+    </table>
+    <h3>そのほかの欄</h3>
+    <table>
+      <tr><th>欄</th><th>出るもの</th></tr>
+      <tr><td class="code">卓番</td><td>席の番号だけ（テーブル⑨ → 9、個室④ → 4）</td></tr>
+      <tr><td class="code">お名前</td><td>カタカナの苗字だけ</td></tr>
+      <tr><td class="code">媒体</td><td>食べログ・Google など。ebicaに直接入った予約（電話・Web予約）は「ebica」</td></tr>
+      <tr><td class="code">2h</td><td>同じ席に後の予約がある（入れ替えがある）。「次19:30」は次の予約の時間</td></tr>
+      <tr><td class="code">ポイント</td><td>ポイントの種類と使うポイント数（0ポイントなら空欄）</td></tr>
+      <tr><td class="code">アレルギー・苦手な食材</td><td>ネット予約の質問に書いてあった中身。「いいえ」「なし」なら空欄</td></tr>
+    </table>
+    <p class="muted">空いている行は飛び込みのお客様用です。混む18時台・19時台は多めに空けてあります。</p>
+  </section>
+
+  <section id="trouble">
+    <h2>5. 困ったとき</h2>
+    <h3>PDFを読み込めない</h3>
+    <ul>
+      <li>ebicaから出したPDFを使ってください。写真やスキャンしたPDFは読めません。</li>
+      <li>「ebicaの列を確認してください」と出たら、それぞれの欄に合う列を選んで <span class="btnname">取り込む</span> を押してください。</li>
+    </ul>
+    <h3>読み取りがおかしい</h3>
+    <ul>
+      <li>印刷用の表の字をタップして直してください（<a href="#fix">3</a>）。</li>
+    </ul>
+    <h3>新しくなったはずなのに前のまま</h3>
+    <ul>
+      <li>アプリを一度閉じて開き直すか、Safariで再読み込みしてください。</li>
+    </ul>
+    <h3>別の日を見たい・用意したい</h3>
+    <ul>
+      <li>いちばん上の日付を変えると、その日の表に切り替わります。前に作った日の表もそのまま残っています。</li>
+    </ul>
+    <h3>スープやコースの種類が変わった</h3>
+    <ul>
+      <li><span class="btnname">設定</span> で、スープの種類とコースの候補を変えられます。</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

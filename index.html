@@ -46,6 +46,7 @@
     background: var(--panel); border-bottom: 1px solid var(--line); }
   header h1 { font-size: 18px; margin: 0; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+  a.btn { text-decoration: none; }
   button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
     background: var(--panel); color: var(--ink); cursor: pointer; }
   button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -179,6 +180,7 @@
       <input type="file" id="file" accept=".pdf,.csv,.txt,.xlsx,.xls" class="hidden">
     </label>
     <button id="settingsBtn">設定</button>
+    <a class="btn" id="helpLink" href="https://miyatagami03-design.github.io/ebica-system/help.html">使い方</a>
     <button id="pdfBtn" class="primary">PDFとして保存</button>
     <button id="clearDay" class="danger">この日をクリア</button>
   </div>
