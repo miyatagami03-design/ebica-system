@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>本日の予約表</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
 <style>
   :root {
     --bg: #f6f5f2; --panel: #ffffff; --ink: #1f1f1f; --muted: #6b6b6b;
@@ -88,7 +89,7 @@
   /* PDF用の用紙（A4縦・紙の予約一覧表と同じ形）。テーマに関係なく白地に黒で固定 */
   #sheet { position: fixed; left: -20000px; top: 0; width: 760px; height: 1075px; padding: 14px 16px; box-sizing: border-box;
     display: flex; flex-direction: column; background: #ffffff; color: #000000;
-    font-family: "Meiryo", "メイリオ", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; font-size: 13px; line-height: 1.3; }
+    font-family: "Meiryo", "メイリオ", "BIZ UDPGothic", sans-serif; font-size: 13px; line-height: 1.3; }
   #sheet * { color: #000000; }
   #sheet .sh-title { text-align: center; font-size: 18px; font-weight: 700; letter-spacing: 0.2em; }
   #sheet .sh-date { text-align: center; font-size: 24px; font-weight: 700; margin: 2px 0 4px; }
@@ -96,7 +97,7 @@
   #sheet .sh-notes .sum { font-size: 13px; font-weight: 700; }
   #sheet table { width: 100%; min-width: 0; border-collapse: collapse; table-layout: fixed; }
   #sheet th, #sheet td { border: 1px solid #000; padding: 1px 4px; vertical-align: middle; text-align: left; background: #ffffff; }
-  #sheet th { font-size: 10.5px; font-weight: 700; text-align: center; line-height: 1.2; padding: 3px 2px; background: #eeeeee; }
+  #sheet th { font-size: 10.5px; font-weight: 700; text-align: center; line-height: 1.2; padding: 3px 2px; background: #ffffff; }
   #sheet .sh-list td { height: 27px; word-break: break-all; overflow: hidden; }
   #sheet .c { text-align: center; }
   #sheet .nw { white-space: nowrap; word-break: keep-all; }
@@ -105,8 +106,6 @@
   #sheet .name span:last-child { font-size: 10px; flex: none; }
   #sheet .big { font-size: 14px; font-weight: 700; }
   #sheet .small { font-size: 10.5px; line-height: 1.2; }
-  #sheet td.allergy { background: #ffd9d2; }
-  #sheet td.pt { background: #fff1b8; }
   #sheet .sh-bottom { flex: 1; display: grid; grid-template-columns: 1fr 1.25fr; grid-template-rows: 1.3fr 0.7fr 1fr; margin-top: 8px;
     border: 1px solid #000; }
   #sheet .box { border: 1px solid #000; padding: 3px 6px; min-height: 0; overflow: hidden; }
@@ -503,6 +502,10 @@
     return toKata(src.split(/[\s　]+/)[0] || '');
   }
   // PDFに出すコースの略し方：金比べ・金もも・紅ロース・【づくし】金比べ・【極み】金比べ・（　　）比べ・F
+  function sheetNote(note) {
+    const skip = /アレルギ|アレルゲン|苦手|食べられない|抜き|2時間|２時間|120分|１２０分|2h|飲み放題|飲放|ポイント|\d+\s*pt|スープ|金鍋|紅鍋/i;
+    return String(note || '').split(/[\s\/／。、,，]+/).filter(x => x && !skip.test(x)).join(' ');
+  }
   function courseCode(r) {
     const c = String(r.course || '').replace(/\s/g, '');
     if (!c || /フリー|ふりー|^F$/i.test(c)) return 'F';
@@ -760,7 +763,7 @@
         <td><div class="name"><span>${esc(surname(r))}</span><span>様</span></div></td>
         <td class="c big">${esc(r.people)}</td>
         <td class="small">${esc(r.media)}</td>
-        <td><div>${memo}</div>${r.note ? `<div class="small">${esc(r.note)}</div>` : ''}</td>
+        <td><div>${memo}</div>${sheetNote(r.note) ? `<div class="small">${esc(sheetNote(r.note))}</div>` : ''}</td>
         <td class="c">${r.twoHour ? `<span class="big">2h</span>${nx ? `<div class="small nw">次${esc(nx.time)}</div>` : ''}` : ''}</td>
         <td class="${pt ? 'pt' : ''} small">${pt ? `${esc(r.pointType)}<div class="big">${r.pointAmount !== '' ? esc(Number(r.pointAmount).toLocaleString('ja-JP')) + 'pt' : ''}</div>` : ''}</td>
         <td class="${r.allergy === 'あり' ? 'allergy' : ''}">${r.allergy === 'あり' ? `<span class="big">あり</span> <span class="small">${esc(r.allergyDetail)}</span>` : ''}</td></tr>`;
@@ -791,6 +794,8 @@
   async function makePdf() {
     if (!window.html2canvas || !window.jspdf) throw new Error('PDF作成用のライブラリを読み込めませんでした。ネットにつながっているか確認してください。');
     buildSheet();
+    // フォントの読み込みを待ってから画像にする
+    try { await Promise.all([document.fonts.load('400 14px "BIZ UDPGothic"'), document.fonts.load('700 14px "BIZ UDPGothic"')]); await document.fonts.ready; } catch {}
     const canvas = await html2canvas($('#sheet'), { scale: 2, backgroundColor: '#ffffff', logging: false });
     const pdf = new jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pw = 210, ph = 297, m = 6;
