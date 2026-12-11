@@ -221,10 +221,10 @@
     <table class="info-table" id="info">
       <tr><th><label for="iOsusume">本日のオススメ</label></th>
           <td><textarea id="iOsusume" data-info="osusume" rows="3"></textarea></td>
-          <th><label for="iWine">本日のワイン</label></th><td><input id="iWine" data-info="wine"></td></tr>
-      <tr><th><label for="iNegi">本日のネギ</label></th><td><input id="iNegi" data-info="negi" list="negiList"></td>
+          <th><label for="iWine">本日のワイン</label></th><td><textarea id="iWine" data-info="wine" rows="2"></textarea></td></tr>
+      <tr><th><label for="iNegi">本日のネギ</label></th><td><textarea id="iNegi" data-info="negi" rows="2"></textarea></td>
           <th><label for="iGelato">本日のジェラート</label></th><td><textarea id="iGelato" data-info="gelato" rows="3"></textarea></td></tr>
-      <tr><th><label for="iZensai">本日の前菜</label></th><td><input id="iZensai" data-info="zensai"></td>
+      <tr><th><label for="iZensai">本日の前菜</label></th><td><textarea id="iZensai" data-info="zensai" rows="2"></textarea></td>
           <th><label for="iMemo">その他<br>全体伝達・引継ぎ</label></th><td><textarea id="iMemo" data-info="memo" rows="3"></textarea></td></tr>
     </table>
     <datalist id="negiList"></datalist>
@@ -261,7 +261,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.3（2026/12/11）';
+  const APP_VERSION = 'ver 1.4（2026/12/11）';
   $('#ver').textContent = APP_VERSION;
 
   // お知らせ表示（alertの代わり。埋め込み表示ではalertが出ないため）
