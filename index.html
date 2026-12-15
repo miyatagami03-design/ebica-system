@@ -261,7 +261,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.6（2026/12/15）';
+  const APP_VERSION = 'ver 1.7（2026/12/15）';
   $('#ver').textContent = APP_VERSION;
 
   // お知らせ表示（alertの代わり。埋め込み表示ではalertが出ないため）
@@ -428,21 +428,31 @@
     lines[hi].items.forEach(it => { const i = binOf(it); names[i] = names[i] ? names[i] + it.str : it.str; });
     const colOfBin = []; let col = -1;
     // 見出しのない区切りは左の列にまとめる。ただし備考の右側（ebicaのネット予約の詳細）は「備考（詳細）」として分ける
+    // 詳細の始まり＝「予約No」「質問」「[媒体予約番号]」などが書かれている一番左の位置（それより左は備考の続き）
+    const noteBin = names.findIndex(n => /備考/.test(n));
+    const noteHeadX = (lines[hi].items.find(it => /備考/.test(it.str)) || { x1: 0 }).x1;
+    const detailX = noteBin < 0 ? Infinity : Math.min(Infinity, ...body.flatMap(ln => ln.items)
+      .filter(it => it.x0 > noteHeadX + 20 && /予約No|予約番号|質問|媒体予約|予約者|プラン名|^\[/.test(it.str)).map(it => it.x0));
     let lastName = '', detail = false;
     names.forEach((n, i) => {
       if (n) { lastName = n; detail = false; col++; }
       else if (col < 0) col++;
-      else if (/備考/.test(lastName) && !detail) { detail = true; col++; names[i] = '備考（詳細）'; }
+      else if (/備考/.test(lastName) && !detail && bins[i].x0 >= detailX - 3) { detail = true; col++; names[i] = '備考（詳細）'; }
       colOfBin[i] = col;
     });
     const headers = []; names.forEach((n, i) => { if (n || headers[colOfBin[i]] === undefined) headers[colOfBin[i]] = n || `列${colOfBin[i] + 1}`; });
+    // 長いメモが詳細の列まではみ出して列がくっついたときも、位置で備考と詳細に分ける
+    const noteCol = noteBin < 0 ? -1 : colOfBin[noteBin];
+    let detailCol = headers.indexOf('備考（詳細）');
+    if (detailCol < 0 && noteCol >= 0 && detailX < Infinity) { detailCol = headers.length; headers.push('備考（詳細）'); }
+    const colOf = (it) => { const c = colOfBin[binOf(it)]; return c === noteCol && detailCol >= 0 && it.x0 >= detailX - 3 ? detailCol : c; };
     const timeCol = headers.findIndex(h => /時間|時刻/.test(h) && !/終了|退店/.test(h));
     const out = [headers];
     let cur = null;
     for (const ln of body) {
       const cells = headers.map(() => ''); const lastX = [];
       ln.items.forEach(it => {
-        const c = colOfBin[binOf(it)];
+        const c = colOf(it);
         // 同じ行で字がくっついているときは空白を入れない（「Vポイント」「500pt」が分かれないように）
         const sep = !cells[c] ? '' : (it.x0 - lastX[c] < it.size * 0.3 ? '' : ' ');
         cells[c] += sep + it.str; lastX[c] = it.x1;
@@ -619,10 +629,17 @@
   const NOTE_KEEP = /プレート/;
   // お店のメモ（備考の左側）。ebicaが入れる決まった項目は除く
   function staffMemo(note) {
-    return stripQA(String(note || '').split(' / ')[0])
+    return stripQA(String(note || '').split(' / ')[0].replace(/●(アレルギー|記念日)[\s\S]*$/, ' '))
       .replace(/予約No\s*[:：]\s*\S+/g, ' ').replace(/プラン(名|料金)\s*[:：][^●]*?(?=\s\S+\s*[:：]|$)/g, ' ')
       .replace(/●\S+/g, ' ').replace(/\S*（取込）|Google\s*で予約|Web予約(\(S\))?|回答\s*[:：]/gi, ' ')
-      .replace(/(食べログ席名|席の選択|喫煙\/禁煙情報|Vポイント)\s*[:：]?\s*\S*/g, ' ');
+      .replace(/(食べログ席名|席の選択|喫煙\/禁煙情報|Vポイント)\s*[:：]?\s*\S*/g, ' ')
+      .replace(/\S*(アレルギー|抜き|苦手|食べられない|NG)\S*|コース検討中/g, ' ').replace(/\s+/g, ' ').replace(/ ([、。])/g, '$1').trim();
+  }
+  // 詳細の列に書かれたお客様のコメント（ネット予約の決まった項目がないとき）
+  function detailMemo(note) {
+    const d = String(note || '').split(' / ').slice(1).join(' ');
+    if (/予約No|予約番号|媒体予約|予約者|質問|プラン/.test(d)) return '';
+    return d.replace(/\S*(アレルギー|抜き|苦手|食べられない|NG)\S*/g, ' ').replace(/\s+/g, ' ').trim();
   }
   function sheetNote(note) {
     const out = [];
@@ -633,7 +650,10 @@
     if (NOTE_KEEP.test(memo)) {
       const msg = memo.replace(/\S*プレート(希望|あり|有り|付き|つき)?/g, ' ').replace(/\s+/g, ' ').trim();
       out.push(msg ? `BDプレート:${msg}` : 'BDプレート');
-    }
+    } else if (memo) out.push(memo);
+    // 予約媒体・アレルギー・記念日・受けた人の名前以外に書いてあることはそのまま出す
+    const det = detailMemo(note);
+    if (det) out.push(det);
     return [...new Set(out)].join(' ');
   }
 
@@ -682,7 +702,8 @@
       pointType: pt.pointType, pointAmount: pt.pointAmount,
       course: matchCourse(course),
       nomihodai: /飲み放題|飲放|のみほうだい/.test(all),
-      soup: detectSoup(all),
+      // リゾットのコースはスープが金
+      soup: (s => s === settings.soups[0] && /リゾット/.test(all.replace(/\s/g, '')) && settings.soups.includes('金') ? '金' : s)(detectSoup(all)),
       allergy: allergy.has, allergyDetail: allergy.detail,
       note,
       _date: parseDate(g('date')),
