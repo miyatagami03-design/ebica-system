@@ -261,7 +261,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.7（2026/12/15）';
+  const APP_VERSION = 'ver 1.8（2026/12/15）';
   $('#ver').textContent = APP_VERSION;
 
   // お知らせ表示（alertの代わり。埋め込み表示ではalertが出ないため）
@@ -628,12 +628,13 @@
   // PDFの備考：誕生日・記念日・プレートなど、お店が準備することだけ残す
   const NOTE_KEEP = /プレート/;
   // お店のメモ（備考の左側）。ebicaが入れる決まった項目は除く
-  function staffMemo(note) {
+  function staffMemo(note, keepCourse) {
     return stripQA(String(note || '').split(' / ')[0].replace(/●(アレルギー|記念日)[\s\S]*$/, ' '))
       .replace(/予約No\s*[:：]\s*\S+/g, ' ').replace(/プラン(名|料金)\s*[:：][^●]*?(?=\s\S+\s*[:：]|$)/g, ' ')
       .replace(/●\S+/g, ' ').replace(/\S*（取込）|Google\s*で予約|Web予約(\(S\))?|回答\s*[:：]/gi, ' ')
       .replace(/(食べログ席名|席の選択|喫煙\/禁煙情報|Vポイント)\s*[:：]?\s*\S*/g, ' ')
-      .replace(/\S*(アレルギー|抜き|苦手|食べられない|NG)\S*|コース検討中/g, ' ').replace(/\s+/g, ' ').replace(/ ([、。])/g, '$1').trim();
+      .replace(/\S*(アレルギー|抜き|苦手|食べられない|NG)\S*|コース検討中/g, ' ').replace(/\s+/g, ' ').replace(/ ([、。])/g, '$1').trim()
+      .replace(keepCourse ? /(?!)/ : /\S*コース\s*\d+\s*(人前|名|人)?/g, ' ').replace(/\s+/g, ' ').trim();
   }
   // 詳細の列に書かれたお客様のコメント（ネット予約の決まった項目がないとき）
   function detailMemo(note) {
@@ -658,6 +659,7 @@
   }
 
   function courseCode(r) {
+    if (r.courseList && r.courseList.length) return r.courseList.map(x => courseCode({ ...r, course: x.course, courseList: null }) + (r.courseList.length > 1 || x.n !== r.people ? `×${x.n}` : '')).join('　');
     const c = String(r.course || '').replace(/\s/g, '');
     const risotto = r.risotto ? '（リゾット）' : '';
     if (!c || /フリー|ふりー|^F$/i.test(c)) return risotto || 'F';
@@ -701,6 +703,8 @@
       risotto: /リゾット/.test(all.replace(/\s/g, '')),
       pointType: pt.pointType, pointAmount: pt.pointAmount,
       course: matchCourse(course),
+      // コースの列もプラン名もないとき、メモの「熊コース1人前」「ロースのコース1人前」からコースを取る
+      courseList: course ? [] : [...staffMemo(note, true).matchAll(/(\S+?)(?:の)?コース\s*(\d+)\s*(?:人前|名|人)?/g)].map(m => ({ course: matchCourse(m[1]), n: +m[2] })),
       nomihodai: /飲み放題|飲放|のみほうだい/.test(all),
       // リゾットのコースはスープが金
       soup: (s => s === settings.soups[0] && /リゾット/.test(all.replace(/\s/g, '')) && settings.soups.includes('金') ? '金' : s)(detectSoup(all)),
@@ -769,7 +773,8 @@
     lab.append(sel); box.append(lab);
   }
   function candidateRows() {
-    let rows = pending.data.map(r => toRow(r, pending.map)).filter(r => r.name || r.time);
+    // 「ブロック」（席を押さえるための仮の予約）は予約表に載せない
+    let rows = pending.data.map(r => toRow(r, pending.map)).filter(r => (r.name || r.time) && !/^(ブロック|BLOCK)$/i.test(r.name.trim()));
     const sel = $('#importDate');
     if (sel) rows = rows.filter(r => r._date === sel.value);
     return rows;
