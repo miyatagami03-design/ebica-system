@@ -221,7 +221,7 @@
     <table class="info-table" id="info">
       <tr><th><label for="iOsusume">本日のオススメ</label></th>
           <td><textarea id="iOsusume" data-info="osusume" rows="3"></textarea></td>
-          <th><label for="iWine">本日のワイン</label></th><td><textarea id="iWine" data-info="wine" rows="2"></textarea></td></tr>
+          <th><label for="iWine">季節のフルーツジュース</label></th><td><textarea id="iWine" data-info="wine" rows="2"></textarea></td></tr>
       <tr><th><label for="iNegi">本日のネギ</label></th><td><textarea id="iNegi" data-info="negi" rows="2"></textarea></td>
           <th><label for="iGelato">本日のジェラート</label></th><td><textarea id="iGelato" data-info="gelato" rows="3"></textarea></td></tr>
       <tr><th><label for="iZensai">本日の前菜</label></th><td><textarea id="iZensai" data-info="zensai" rows="2"></textarea></td>
@@ -261,7 +261,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.5（2026/12/15）';
+  const APP_VERSION = 'ver 1.6（2026/12/15）';
   $('#ver').textContent = APP_VERSION;
 
   // お知らせ表示（alertの代わり。埋め込み表示ではalertが出ないため）
@@ -298,7 +298,7 @@
     const old = ['osusume1', 'osusume2', 'osusume3'].map(k => d.info[k]).filter(Boolean);
     if (old.length && !d.info.osusume) d.info.osusume = old.join('\n');
     ['osusume1', 'osusume2', 'osusume3'].forEach(k => delete d.info[k]);
-    // おすすめ・ジェラート・ワイン・前菜・ねぎは、まだ入れていない日なら前の日の内容を引き継ぐ（メモは引き継がない）
+    // おすすめ・ジェラート・フルーツジュース・前菜・ねぎは、まだ入れていない日なら前の日の内容を引き継ぐ（メモは引き継がない）
     d.carried = [];
     for (const k of CARRY_KEYS) {
       if (d.info[k] !== undefined) continue;
@@ -897,13 +897,13 @@
         <thead><tr><th>来店時間</th><th>卓番</th><th>お名前</th><th>人数</th><th>媒体</th><th>備考・鍋の種類・コース</th><th>2h</th><th>ポイント</th><th>アレルギー<br>苦手な食材</th></tr></thead>
         <tbody>${body}</tbody></table>
       <div class="sh-bottom">
-        ${box('本日のオススメ', 'osusume')}${box('本日のワイン', 'wine')}
+        ${box('本日のオススメ', 'osusume')}${box('季節のフルーツジュース', 'wine')}
         ${box('本日のネギ', 'negi')}${box('その他　全体伝達・引継ぎ', 'memo', 'memo')}
         ${box('本日の前菜', 'zensai')}
       </div>`;
     // ジェラートは右上の枠に一緒に入れる
     const wineBox = $('#sheet').querySelectorAll('.box')[1];
-    wineBox.innerHTML = `<b>【本日のワイン】</b><div data-box="wine">${esc(info.wine || '')}</div><b style="margin-top:4px">【本日のジェラート】</b><div data-box="gelato">${esc(info.gelato || '')}</div>`;
+    wineBox.innerHTML = `<b>【季節のフルーツジュース】</b><div data-box="wine">${esc(info.wine || '')}</div><b style="margin-top:4px">【本日のジェラート】</b><div data-box="gelato">${esc(info.gelato || '')}</div>`;
   }
   async function makePdf() {
     if (!window.html2canvas || !window.jspdf) throw new Error('PDF作成用のライブラリを読み込めませんでした。ネットにつながっているか確認してください。');
@@ -930,7 +930,7 @@
     const sheet = $('#sheet');
     if (rebuild) delete day.sheet;
     if (day.sheet && day.sheet.v !== 3) delete day.sheet;
-    if (day.sheet) { sheet.innerHTML = day.sheet.html.replace('本日のオススメ3品', '本日のオススメ').replace('<span contenteditable="true">困ったら1Fへ伝達</span>', '<span contenteditable="true"></span>'); sheet.style.setProperty('--rowh', day.sheet.rowh); sheet.style.setProperty('--boxh', day.sheet.boxh); }
+    if (day.sheet) { sheet.innerHTML = day.sheet.html.replace('本日のオススメ3品', '本日のオススメ').replace('【本日のワイン】', '【季節のフルーツジュース】').replace('<span contenteditable="true">困ったら1Fへ伝達</span>', '<span contenteditable="true"></span>'); sheet.style.setProperty('--rowh', day.sheet.rowh); sheet.style.setProperty('--boxh', day.sheet.boxh); }
     else fitSheet();
     sheet.querySelectorAll('td, th, .box > div, .sh-title, .sh-date, .sh-notes span').forEach(el => el.setAttribute('contenteditable', 'true'));
     fitSheetView();
