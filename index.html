@@ -261,7 +261,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.4（2026/12/11）';
+  const APP_VERSION = 'ver 1.5（2026/12/15）';
   $('#ver').textContent = APP_VERSION;
 
   // お知らせ表示（alertの代わり。埋め込み表示ではalertが出ないため）
@@ -338,12 +338,10 @@
     { key: 'point',  label: '利用ポイント', kw: ['利用ポイント', 'ポイント利用', '使用ポイント', 'ポイント数', 'ポイント'] },
     { key: 'course', label: 'コース',     kw: ['コース', 'プラン', 'メニュー'] },
     { key: 'note',   label: '備考・要望', kw: ['備考', '要望', 'メモ', '特記', 'コメント'] },
-    { key: 'note2',  label: '備考2（任意）', kw: ['店舗メモ', '社内メモ', 'お店メモ', '質問', '回答'] },
+    { key: 'note2',  label: '備考2（任意）', kw: ['詳細', '店舗メモ', '社内メモ', 'お店メモ', '質問', '回答'] },
   ];
 
   function guessMapping(headers) {
-    const saved = store.get('ebica:mapping', null);
-    if (saved && Object.values(saved).every(h => !h || headers.includes(h))) return saved;
     const used = new Set(); const map = {};
     for (const f of FIELDS) {
       map[f.key] = '';
@@ -353,6 +351,9 @@
         }
       }
     }
+    // 自動で時間と名前が見つからないときだけ、前に手で選んだ対応を使う
+    const saved = store.get('ebica:mapping', null);
+    if (!(map.time && (map.name || map.kana)) && saved && Object.values(saved).every(h => !h || headers.includes(h))) return saved;
     return map;
   }
 
@@ -426,7 +427,14 @@
     const names = bins.map(() => '');
     lines[hi].items.forEach(it => { const i = binOf(it); names[i] = names[i] ? names[i] + it.str : it.str; });
     const colOfBin = []; let col = -1;
-    names.forEach((n, i) => { if (n || col < 0) col++; colOfBin[i] = col; });
+    // 見出しのない区切りは左の列にまとめる。ただし備考の右側（ebicaのネット予約の詳細）は「備考（詳細）」として分ける
+    let lastName = '', detail = false;
+    names.forEach((n, i) => {
+      if (n) { lastName = n; detail = false; col++; }
+      else if (col < 0) col++;
+      else if (/備考/.test(lastName) && !detail) { detail = true; col++; names[i] = '備考（詳細）'; }
+      colOfBin[i] = col;
+    });
     const headers = []; names.forEach((n, i) => { if (n || headers[colOfBin[i]] === undefined) headers[colOfBin[i]] = n || `列${colOfBin[i] + 1}`; });
     const timeCol = headers.findIndex(h => /時間|時刻/.test(h) && !/終了|退店/.test(h));
     const out = [headers];
@@ -506,7 +514,7 @@
   function detectAllergy(text) {
     const qa = parseQA(text);
     const found = [];
-    for (const { q, a } of qa) if (/アレルギ|苦手|食べられない/.test(q) && !emptyAns(a)) found.push(/^(はい|あり|有り?)$/.test(a) ? '要確認' : a);
+    for (const { q, a } of qa) if (/アレルギ|苦手|食べられない/.test(q) && !emptyAns(a)) if (!/^(はい|あり|有り?|yes)$/i.test(a)) found.push(a);
     // 質問文と「●アレルギー」の印、「アレルギー無し」を除いて、電話予約のメモなどから探す
     const t = stripQA(text).replace(/●\S+/g, ' ').replace(/アレルギー\s*[:：は]?\s*(なし|無し|無|ない|特になし)/g, ' ');
     // 「えびアレルギー」「えび・かにアレルギー」
@@ -576,7 +584,14 @@
   const seatNo = (v) => {
     const t = z2h(v).replace(/[①-⑳]/g, c => String(CIRCLED.indexOf(c) + 1));
     const nums = t.match(/\d+/g);
-    return nums ? nums.join('・') : '';
+    if (!nums) return '';
+    // 3つ以上続く番号は「3-5」にまとめる（欄からはみ出さないように）
+    const n = [...new Set(nums.map(Number))], out = [];
+    for (let i = 0; i < n.length; i++) {
+      let j = i; while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++;
+      if (j - i >= 2) { out.push(`${n[i]}-${n[j]}`); i = j; } else out.push(String(n[i]));
+    }
+    return out.join('・');
   };
   // 媒体の書き方をそろえる
   const MEDIA = [[/食べログ|tabelog/i, '食べログ'], [/ホットペッパー|hot\s*pepper|HPG/i, 'ホットペッパー'], [/ぐるなび/, 'ぐるなび'],
@@ -586,7 +601,7 @@
   const mediaName = (v, text = '') => {
     for (const src of [String(v || '').trim(), String(text || '')]) {
       if (!src) continue;
-      for (const [re, name] of MEDIA) if (re.test(src)) return name;
+      for (const [re, name] of MEDIA) if (re.test(src) && !(name === '当日' && src !== String(v || '').trim())) return name;
     }
     return String(v || '').trim();
   };
@@ -602,21 +617,26 @@
   // PDFに出すコースの略し方：金比べ・金もも・紅ロース・【づくし】金比べ・【極み】金比べ・（　　）比べ・F
   // PDFの備考：誕生日・記念日・プレートなど、お店が準備することだけ残す
   const NOTE_KEEP = /プレート/;
+  // お店のメモ（備考の左側）。ebicaが入れる決まった項目は除く
+  function staffMemo(note) {
+    return stripQA(String(note || '').split(' / ')[0])
+      .replace(/予約No\s*[:：]\s*\S+/g, ' ').replace(/プラン(名|料金)\s*[:：][^●]*?(?=\s\S+\s*[:：]|$)/g, ' ')
+      .replace(/●\S+/g, ' ').replace(/\S*（取込）|Google\s*で予約|Web予約(\(S\))?|回答\s*[:：]/gi, ' ')
+      .replace(/(食べログ席名|席の選択|喫煙\/禁煙情報|Vポイント)\s*[:：]?\s*\S*/g, ' ');
+  }
   function sheetNote(note) {
     const out = [];
     // ネット予約の「メッセージ付きデザートプレート」の質問に答えがあれば「BDプレート:（答え）」
     for (const { q, a } of parseQA(note)) if (/プレート/.test(q) && !emptyAns(a)) out.push(`BDプレート:${a}`);
-    let t = stripQA(note);
-    t = t.replace(/予約No\s*[:：]\s*\S+/g, ' ').replace(/プラン(名|料金)\s*[:：][^●]*?(?=\s\S+\s*[:：]|$)/g, ' ');
-    const words = t.split(/[\s\/／。、,，●]+/).filter(x => x && NOTE_KEEP.test(x) && !/備考欄|ご希望のメッセージ|メッセージ付き|円/.test(x));
-    if (words.length) {
-      // プレートに書くメッセージ（「ハッピーバースデー」など）も添える
-      const msg = (t.match(/[「『][^」』]{1,30}[」』]/g) || []);
-      const joined = words.join(' ');
-      out.push(...words, ...msg.filter(m => !joined.includes(m)));
+    // お店のメモにプレートのことが書いてあれば、メッセージなどの中身を「BDプレート:（中身）」
+    const memo = staffMemo(note);
+    if (NOTE_KEEP.test(memo)) {
+      const msg = memo.replace(/\S*プレート(希望|あり|有り|付き|つき)?/g, ' ').replace(/\s+/g, ' ').trim();
+      out.push(msg ? `BDプレート:${msg}` : 'BDプレート');
     }
     return [...new Set(out)].join(' ');
   }
+
   function courseCode(r) {
     const c = String(r.course || '').replace(/\s/g, '');
     const risotto = r.risotto ? '（リゾット）' : '';
@@ -632,16 +652,19 @@
   function cleanName(v) {
     const t = z2h(v).replace(/\+?\d[\d\-\s]{5,}\d/g, ' ').replace(/(^|\s)\d{1,5}(?=\s|$)/g, ' ');
     const names = t.split(/\s*様\s*/).map(x => x.trim()).filter(Boolean);
-    const real = names.find(x => !/グーグル\s*ヨヤク|予約者/.test(x));
+    const real = names.find(x => !/グーグル\s*ヨヤク|^Google\b|予約者|ゲスト/i.test(x));
     return (real || names[0] || '').replace(/\s+/g, ' ');
   }
   function toRow(src, map) {
     const g = (k) => map[k] ? String(src[map[k]] ?? '').trim() : '';
     const note = [g('note'), g('note2')].filter(Boolean).join(' / ');
     // コース：コースの列がなければ、ネット予約の「プラン名:」から
-    const plan = (note.match(/プラン名\s*[:：]\s*(.+?)(?=\s*プラン料金|\s*質問|\s*\S+\s*[:：]|$)/) || [])[1] || '';
-    // コース欄の「2」「9500」「8000円」（数や値段）は除く
-    const courseCol = g('course').replace(/\s*[\d,，]+\s*円?\s*/g, ' ').trim();
+    // 食べログ「プラン名: …」、ぐるなび「[プラン名] …」、一休「コース: …」
+    const plan = (note.match(/プラン名\s*[:：]\s*(.+?)(?=\s*プラン料金|\s*質問|\s*\S+\s*[:：]|$)/) || [])[1]
+      || (note.match(/\[プラン名\]\s*(.+?)(?=\s*\[|\s+\/\s|$)/) || [])[1]
+      || (note.match(/(?:^|\s)コース\s*[:：]\s*(.+?)(?=\s+席\s*[:：]|\s*-{3,}|\s*●|\s+\/\s|$)/) || [])[1] || '';
+    // コース欄の「【媒体連携】【D】テーブル⑥-⑨」（席の割り当て）と「2」「9500」「8000円」（数や値段）は除く
+    const courseCol = g('course').replace(/\s/g, '').replace(/【媒体連携】(【[^】]*】)?[^【]*/g, '').replace(/[\d,，]+円?/g, ' ').trim();
     const course = [courseCol, plan].filter(Boolean).join(' ');
     const all = `${course} ${note} ${g('name')} ${g('media')}`;
     const time = parseTime(g('time'));
@@ -663,7 +686,13 @@
       allergy: allergy.has, allergyDetail: allergy.detail,
       note,
       _date: parseDate(g('date')),
-      ...(() => { const k = cleanName(g('kana')); return { kana: k && !notName(k) ? toKata(k.split(/[\s　]+/)[0]) : '' }; })(),
+      ...(() => {
+        // 一休など：「予約者名: 松永 真樹英（まつなが まきひで）」のふりがな、「予約者名: Tamura Shigeki」のローマ字を使う
+        const kanaNote = (note.match(/予約者名[^:：●]{0,8}[:：]\s*[^（(\/●:：]{1,20}[（(]\s*([ぁ-んァ-ヶー]+)/) || [])[1];
+        const latin = (note.match(/予約者名[^:：]*[:：]\s*([A-Za-z]+)\s+[A-Za-z]+/) || [])[1];
+        const k = cleanName(g('kana'));
+        return { kana: kanaNote ? toKata(kanaNote) : k && !notName(k) ? toKata(k.split(/[\s　]+/)[0]) : latin || '' };
+      })(),
     };
   }
 
