@@ -215,7 +215,7 @@
       <label>鍋のスープの種類（カンマ区切り・先頭は未確定用）<input id="setSoups"></label>
       <label>コースの候補（カンマ区切り）<input id="setCourses"></label>
       <label>「2時間制」とみなす利用時間（分以下）<input id="setLimit" type="number" min="30" step="10"></label>
-      <label>GeminiのAPIキー（AIチェック用・このiPadの中だけに保存）<input id="setAiKey" type="password" autocomplete="off" spellcheck="false"></label>
+      <label>GeminiのAPIキー（ふつうは空のまま。空ならお店の共通のキーを使う）<input id="setAiKey" type="password" autocomplete="off" spellcheck="false"></label>
       <label>AIのモデル（ふつうは空のまま）<input id="setAiModel" placeholder="gemini-flash-latest" spellcheck="false"></label>
     </div>
     <p class="muted">AIチェックでは、予約の内容（電話番号は除く）がGoogleに送られます。無料枠では、送った内容がGoogleのサービス改善に使われることがあります。</p>
@@ -274,7 +274,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.9（2026/12/16）';
+  const APP_VERSION = 'ver 1.10（2026/12/16）';
   // テスト版（/test/ で開いたとき）：本番と保存データを分け、見出しに「テスト版」と出す
   const IS_TEST = /\/test\//.test(location.pathname);
   $('#ver').textContent = APP_VERSION + (IS_TEST ? '　テスト版' : '');
@@ -1109,11 +1109,21 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
     if (f === 'allergy') { td.innerHTML = v ? `<span class="big">${esc(v)}</span>` : ''; return; }
     td.textContent = v;
   }
-  async function askGemini(payload) {
+  // お店の共通のキー：リポジトリの ai-key.txt（本番もテスト版も同じファイル）。端末の設定に入れたキーがあればそちらを使う
+  async function aiKey() {
+    const own = (store.get('ebica:ai', {}) || {}).key;
+    if (own) return own;
+    try {
+      const res = await fetch((IS_TEST ? '../' : '') + 'ai-key.txt', { cache: 'no-store' });
+      if (res.ok) { const k = (await res.text()).trim(); if (/^[\w\-]{20,}$/.test(k)) return k; }
+    } catch {}
+    return '';
+  }
+  async function askGemini(payload, key) {
     const ai = store.get('ebica:ai', {}) || {};
     const model = ai.model || 'gemini-flash-latest';
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ai.key },
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: AI_RULES() }] },
         contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
@@ -1135,18 +1145,19 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
   }
   let aiItems = [];
   $('#aiBtn').addEventListener('click', async (e) => {
-    const ai = store.get('ebica:ai', {}) || {};
-    if (!ai.key) { $('#settingsBtn').click(); $('#settingsPanel').classList.remove('hidden'); $('#setAiKey').focus(); toast('設定に「GeminiのAPIキー」を入れてください'); return; }
+    const btn = e.currentTarget;
+    const key = await aiKey();
+    if (!key) { toast('AIのキーがまだ入っていません（リポジトリの ai-key.txt に入れてください）'); return; }
     const list = aiRows();
     if (!list.length) { toast('チェックする予約がありません'); return; }
-    const btn = e.currentTarget; btn.disabled = true; const label = btn.textContent; btn.textContent = 'チェック中…';
+    btn.disabled = true; const label = btn.textContent; btn.textContent = 'チェック中…';
     try {
       const payload = list.map(({ tr, r }) => ({
         id: r.id,
         表: Object.fromEntries(Object.entries(AI_FIELDS).map(([f, [jp]]) => [jp, cellText(tr, f)])),
         ebica: { 時間: r.raw?.time || r.time, 座席: r.raw?.seat || r.seat, 人数: r.raw?.people || r.people, コース: r.raw?.course || '', 媒体: r.raw?.media || '', ポイント: r.raw?.point || '', 備考: noPhone(r.note) },
       }));
-      const items = await askGemini(payload);
+      const items = await askGemini(payload, key);
       const byId = new Map(list.map(x => [x.r.id, x]));
       aiItems = items.filter(it => byId.has(it.id) && AI_FIELDS[it.field] && cellText(byId.get(it.id).tr, it.field).replace(/\s+/g, '') !== String(it.fix ?? '').replace(/\s+/g, ''))
         .map(it => ({ ...it, fix: String(it.fix ?? '').trim(), ...byId.get(it.id) }));
