@@ -215,7 +215,7 @@
       <label>鍋のスープの種類（カンマ区切り・先頭は未確定用）<input id="setSoups"></label>
       <label>コースの候補（カンマ区切り）<input id="setCourses"></label>
       <label>「2時間制」とみなす利用時間（分以下）<input id="setLimit" type="number" min="30" step="10"></label>
-      <label>GeminiのAPIキー（ふつうは空のまま。空ならお店の共通のキーを使う）<input id="setAiKey" type="password" autocomplete="off" spellcheck="false"></label>
+      <label>GeminiのAPIキー（ふつうは空のまま）<input id="setAiKey" type="password" autocomplete="off" spellcheck="false"></label>
       <label>AIのモデル（ふつうは空のまま）<input id="setAiModel" placeholder="gemini-flash-latest" spellcheck="false"></label>
     </div>
     <p class="muted">AIチェックでは、予約の内容（電話番号は除く）がGoogleに送られます。無料枠では、送った内容がGoogleのサービス改善に使われることがあります。</p>
@@ -1109,21 +1109,16 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
     if (f === 'allergy') { td.innerHTML = v ? `<span class="big">${esc(v)}</span>` : ''; return; }
     td.textContent = v;
   }
-  // お店の共通のキー：リポジトリの ai-key.txt（本番もテスト版も同じファイル）。端末の設定に入れたキーがあればそちらを使う
-  async function aiKey() {
-    const own = (store.get('ebica:ai', {}) || {}).key;
-    if (own) return own;
-    try {
-      const res = await fetch((IS_TEST ? '../' : '') + 'ai-key.txt', { cache: 'no-store' });
-      if (res.ok) { const k = (await res.text()).trim(); if (/^[\w\-]{20,}$/.test(k)) return k; }
-    } catch {}
-    return '';
-  }
+  // AIの中継（Cloudflare Workers・worker/ebica-ai.js）。キーは中継の中にだけあるので、どの端末でも何もしなくて使える
+  // 端末の設定にキーを入れたときだけ、中継を通さずに直接Googleへ送る
+  const AI_RELAY = '';
   async function askGemini(payload, key) {
     const ai = store.get('ebica:ai', {}) || {};
     const model = ai.model || 'gemini-flash-latest';
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    const url = key ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
+      : `${AI_RELAY}?model=${encodeURIComponent(model)}`;
+    const res = await fetch(url, {
+      method: 'POST', headers: key ? { 'Content-Type': 'application/json', 'x-goog-api-key': key } : { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: AI_RULES() }] },
         contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
@@ -1135,6 +1130,8 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const m = data?.error?.message || '';
+      if (m === 'NO_KEY') throw new Error('中継（Cloudflare）にAPIキーが入っていません。');
+      if (m === 'FORBIDDEN') throw new Error('このページからは中継を使えません。');
       if (res.status === 429) throw new Error('無料で使える回数の上限です。少し時間をおいてからもう一度押してください。');
       if (/API key|API_KEY/i.test(m) || res.status === 401 || res.status === 403) throw new Error('APIキーが正しくないようです。設定を確認してください。');
       if (res.status === 404) throw new Error('AIのモデル名が見つかりません。設定のモデルを空にしてください。');
@@ -1146,8 +1143,8 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
   let aiItems = [];
   $('#aiBtn').addEventListener('click', async (e) => {
     const btn = e.currentTarget;
-    const key = await aiKey();
-    if (!key) { toast('AIのキーがまだ入っていません（リポジトリの ai-key.txt に入れてください）'); return; }
+    const key = (store.get('ebica:ai', {}) || {}).key || '';
+    if (!key && !AI_RELAY) { toast('AIチェックの準備がまだできていません'); return; }
     const list = aiRows();
     if (!list.length) { toast('チェックする予約がありません'); return; }
     btn.disabled = true; const label = btn.textContent; btn.textContent = 'チェック中…';

@@ -72,3 +72,8 @@ OKが出たら `test/` の3つのファイルを一番上にコピーして本�
 - 見出しに「テスト版」、タブの名前に【テスト版】と出る
 - 保存データは本番と別（`test:` を頭に付けて保存）。テスト版で読み込んだりクリアしても、本番の表には影響しない
 - オフライン用の仕組み（sw.js）は登録しない
+
+## AIチェックの中継（Cloudflare Workers）
+
+`worker/ebica-ai.js` を Cloudflare Workers に置き、GeminiのAPIキーは Worker のシークレット `GEMINI_KEY` にだけ入れる（GitHubやアプリには置かない）。
+アプリの `AI_RELAY` に Worker のURL（https://〜.workers.dev）を書く。Worker は miyatagami03-design.github.io からの呼び出しだけ受け付ける。
