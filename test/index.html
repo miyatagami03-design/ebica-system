@@ -1111,7 +1111,7 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
   }
   // AIの中継（Cloudflare Workers・worker/ebica-ai.js）。キーは中継の中にだけあるので、どの端末でも何もしなくて使える
   // 端末の設定にキーを入れたときだけ、中継を通さずに直接Googleへ送る
-  const AI_RELAY = '';
+  const AI_RELAY = 'https://ebica-ai.miyatagami03.workers.dev';
   async function askGemini(payload, key) {
     const ai = store.get('ebica:ai', {}) || {};
     const model = ai.model || 'gemini-flash-latest';
