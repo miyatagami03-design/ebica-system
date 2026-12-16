@@ -59,3 +59,16 @@ ebica から出力した予約データ（PDF / CSV / Excel）を読み込んで
 
 ## サンプル
 `sample/sample_ebica.pdf`（PDF）と `sample/sample_ebica.csv`（Shift_JIS）で動作を試せます。PDF のサンプルは本物の ebica の出力ではなく、似せて作ったものです。
+
+## テスト版
+
+- 本番: https://miyatagami03-design.github.io/ebica-system/
+- テスト版: https://miyatagami03-design.github.io/ebica-system/test/
+
+新しい機能や直しは、まず `test/`（index.html・help.html・history.html）に入れて、テスト版で試す。
+OKが出たら `test/` の3つのファイルを一番上にコピーして本番にする（中身は同じでよい。`/test/` で開いたときだけテスト版として動く）。
+
+テスト版は：
+- 見出しに「テスト版」、タブの名前に【テスト版】と出る
+- 保存データは本番と別（`test:` を頭に付けて保存）。テスト版で読み込んだりクリアしても、本番の表には影響しない
+- オフライン用の仕組み（sw.js）は登録しない

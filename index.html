@@ -102,9 +102,6 @@
   td input.kana { font-size: 18px; font-weight: 700; }
   td .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
   .info-table { min-width: 0; width: 100%; }
-  .ai-item { border-bottom: 1px solid #ccc; padding: 8px 0; display: grid; gap: 4px; }
-  .ai-item:first-child { border-top: 1px solid #ccc; }
-  .ai-head { font-weight: bold; }
   .info-table th { width: 9em; white-space: normal; }
   .info-table td { padding: 2px; }
   .info-table input, .info-table textarea { width: 100%; border: 1px solid transparent; background: transparent; padding: 6px; font-size: 17px; resize: vertical; }
@@ -185,7 +182,6 @@
     <label class="btn primary">ebicaのPDF/CSVを読み込む
       <input type="file" id="file" accept=".pdf,.csv,.txt,.xlsx,.xls" class="hidden">
     </label>
-    <button id="aiBtn">AIチェック</button>
     <button id="settingsBtn">設定</button>
     <a class="btn" id="helpLink" href="https://miyatagami03-design.github.io/ebica-system/help.html">使い方</a>
     <button id="pdfBtn" class="primary">PDFとして保存</button>
@@ -215,10 +211,7 @@
       <label>鍋のスープの種類（カンマ区切り・先頭は未確定用）<input id="setSoups"></label>
       <label>コースの候補（カンマ区切り）<input id="setCourses"></label>
       <label>「2時間制」とみなす利用時間（分以下）<input id="setLimit" type="number" min="30" step="10"></label>
-      <label>GeminiのAPIキー（AIチェック用・このiPadの中だけに保存）<input id="setAiKey" type="password" autocomplete="off" spellcheck="false"></label>
-      <label>AIのモデル（ふつうは空のまま）<input id="setAiModel" placeholder="gemini-flash-latest" spellcheck="false"></label>
     </div>
-    <p class="muted">AIチェックでは、予約の内容（電話番号は除く）がGoogleに送られます。無料枠では、送った内容がGoogleのサービス改善に使われることがあります。</p>
     <p><button class="primary" id="saveSettings">保存</button> <button id="resetMapping">列の対応をリセット</button></p>
   </section>
 
@@ -235,12 +228,6 @@
           <th><label for="iMemo">その他<br>全体伝達・引継ぎ</label></th><td><textarea id="iMemo" data-info="memo" rows="3"></textarea></td></tr>
     </table>
     <datalist id="negiList"></datalist>
-  </section>
-  <!-- AIチェックの結果 -->
-  <section id="aiPanel" class="panel hidden no-print">
-    <h2>AIチェック</h2>
-    <div id="aiList"></div>
-    <p><button class="primary" id="aiApplyAll">全部直す</button> <button id="aiClose">閉じる</button></p>
   </section>
   <!-- 印刷用の表（PDFと同じもの） -->
   <section class="panel">
@@ -274,8 +261,16 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.9（2026/12/16）';
-  $('#ver').textContent = APP_VERSION;
+  const APP_VERSION = 'ver 1.8（2026/12/15）';
+  // テスト版（/test/ で開いたとき）：本番と保存データを分け、見出しに「テスト版」と出す
+  const IS_TEST = /\/test\//.test(location.pathname);
+  $('#ver').textContent = APP_VERSION + (IS_TEST ? '　テスト版' : '');
+  if (IS_TEST) {
+    document.title = '【テスト版】' + document.title;
+    $('#ver').href = $('#ver').href.replace('/ebica-system/', '/ebica-system/test/');
+    $('#helpLink').href = $('#helpLink').href.replace('/ebica-system/', '/ebica-system/test/');
+  }
+  const PFX = IS_TEST ? 'test:' : '';
 
   // お知らせ表示（alertの代わり。埋め込み表示ではalertが出ないため）
   let toastTimer;
@@ -293,9 +288,9 @@
 
   // ---------- 保存 ----------
   const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
-    del(k) { try { localStorage.removeItem(k); } catch {} },
+    get(k, d) { try { const v = localStorage.getItem(PFX + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(PFX + k, JSON.stringify(v)); } catch {} },
+    del(k) { try { localStorage.removeItem(PFX + k); } catch {} },
   };
   const DEFAULT_SETTINGS = { soups: ['未確定', '金', '紅'], courses: ['フリー', 'もも', '食べ比べ', 'ロース', '鴨づくしもも', '鴨づくし食べ比べ', '鴨づくしロース', '極みもも', '極み食べ比べ', '極みロース', '火鍋'], limit: 120 };
   let settings = Object.assign({}, DEFAULT_SETTINGS, store.get('ebica:settings', {}));
@@ -325,7 +320,8 @@
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith('ebica:day:') && k.slice(10) < date) dates.push(k.slice(10));
+        const pre = PFX + 'ebica:day:';
+        if (k && k.startsWith(pre) && k.slice(pre.length) < date) dates.push(k.slice(pre.length));
       }
     } catch { return null; }
     dates.sort().reverse();
@@ -723,8 +719,6 @@
       soup: (s => s === settings.soups[0] && /リゾット/.test(all.replace(/\s/g, '')) && settings.soups.includes('金') ? '金' : s)(detectSoup(all)),
       allergy: allergy.has, allergyDetail: allergy.detail,
       note,
-      // AIチェック用：ebicaに書いてあったそのままの値
-      raw: { time: g('time'), seat: g('seat'), people: g('people'), course: g('course'), media: g('media'), point: [g('pointType'), g('point')].filter(Boolean).join(' ') },
       _date: parseDate(g('date')),
       ...(() => {
         // 一休など：「予約者名: 松永 真樹英（まつなが まきひで）」のふりがな、「予約者名: Tamura Shigeki」のローマ字を使う
@@ -912,7 +906,7 @@
       const memo = [courseCode(r), r.nomihodai ? 'FD' : ''].filter(Boolean)
         .map(x => `<span class="big">${esc(x)}</span>`).join('　');
       const pt = Number(r.pointAmount) > 0;
-      return `<tr data-id="${esc(r.id)}">
+      return `<tr>
         <td class="time">${esc(r.time)}</td>
         <td class="c nw big">${esc(r.seat)}</td>
         <td><div class="name"><span>${esc(surname(r))}</span><span>様</span></div></td>
@@ -1025,7 +1019,7 @@
   $('#shareClose').addEventListener('click', () => { $('#shareBox').hidden = true; readyFile = null; });
 
   // ホーム画面に追加したときにオフラインでも開けるように（https で開いたときだけ）
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !embedded) {
+  if (!IS_TEST && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !embedded) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   // 保存した予約が勝手に消されないようにお願いしておく
@@ -1036,131 +1030,14 @@
     $('#setSoups').value = settings.soups.join(',');
     $('#setCourses').value = settings.courses.join(',');
     $('#setLimit').value = settings.limit;
-    const ai = store.get('ebica:ai', {}) || {};
-    $('#setAiKey').value = ai.key || ''; $('#setAiModel').value = ai.model || '';
     $('#settingsPanel').classList.toggle('hidden');
   });
   const splitList = (s) => s.split(/[,、]/).map(x => x.trim()).filter(Boolean);
   $('#saveSettings').addEventListener('click', () => {
     settings = { soups: splitList($('#setSoups').value), courses: splitList($('#setCourses').value), limit: Number($('#setLimit').value) || 120 };
     store.set('ebica:settings', settings);
-    store.set('ebica:ai', { key: $('#setAiKey').value.trim(), model: $('#setAiModel').value.trim() });
     $('#settingsPanel').classList.add('hidden'); render();
   });
-  // ---------- AIチェック（Gemini） ----------
-  // 表とebicaの元の内容をAIに見比べてもらい、おかしい所だけ直す案を出してもらう。直すかどうかは人が決める
-  const AI_FIELDS = { time: ['来店時間', 0], seat: ['卓番', 1], name: ['お名前', 2], people: ['人数', 3], media: ['媒体', 4],
-    course: ['コース', 5], memo: ['備考', 5], point: ['ポイント', 7], allergy: ['アレルギー', 8] };
-  const AI_RULES = () => `あなたは鴨しゃぶ店「粋玄」の予約一覧表のチェック係です。
-ebicaの予約データ（ebica）と、そこから自動で作った表（表）を見比べて、表の明らかな間違い・抜けだけを指摘してください。
-自信がないもの、好みの問題、元データに書いていないことは指摘しないでください。問題がなければ items は空にしてください。
-
-表の書き方：
-- 来店時間：HH:MM
-- 卓番：席の番号の数字だけ（テーブル⑨→9、個室④→4、2席なら「7・8」、3つ以上続くなら「3-5」）
-- お名前：カタカナの苗字だけ（「様」は付けない）。ローマ字しかない予約はローマ字のまま
-- 人数：数字だけ
-- 媒体：食べログ・Google・一休・ぐるなび・ホットペッパー など。印がない予約（電話・Web予約）は「ebica」
-- コース：スープ＋肉。スープは ${settings.soups.slice(1).join('・')}。決まっていなければ「（　　）」。
-  肉は「比べ」（鴨ロースと鴨モモ肉の食べ比べ）・「もも」（鴨モモ肉）・「ロース」（鴨ロース）。例：金比べ、紅もも、（　　）ロース
-  鴨づくしコースは先頭に【づくし】、極みコースは【極み】。リゾットで〆るコースは最後に（リゾット）を付け、スープは金。
-  席のみ・フリー・コース検討中は「F」。飲み放題付きは後ろに「FD」（全角スペースで区切る）。
-  メモに「熊コース1人前」のようにコースが分かれて書いてあれば「熊×1　（　　）ロース×1」
-- 備考：ebicaの備考に書いてある店のメモ（「個室希望」など）。予約媒体・アレルギー・記念日・受けた人の名前・ネット予約の決まった項目は書かない。
-  デザートプレートの希望は「BDプレート:メッセージ」
-- ポイント：ポイントの種類と使うポイント数（0なら空）。例：Vポイント 500pt
-- アレルギー：アレルギー・苦手な食材の中身だけ（「いいえ」「なし」「はい」だけなら空）
-
-field は time / seat / name / people / media / course / memo / point / allergy のどれか。
-fix はその欄に入れる正しい内容（表の書き方どおり。空にするなら空文字）。reason は30字以内の日本語で理由。`;
-  const noPhone = (t) => String(t || '').replace(/\+?\d[\d\-\s()]{7,}\d/g, '[電話番号]');
-  function aiRows() {
-    const rows = sortedRows(); const byId = new Map(rows.map(r => [r.id, r]));
-    const trs = [...$('#sheet').querySelectorAll('tbody tr')].filter(tr => tr.dataset.id || tr.cells[0]?.textContent.trim());
-    return trs.map((tr, i) => ({ tr, r: byId.get(tr.dataset.id) || (!tr.dataset.id ? rows[i] : null) })).filter(x => x.r);
-  }
-  function cellText(tr, f) {
-    const td = tr.cells[AI_FIELDS[f][1]]; if (!td) return '';
-    if (f === 'name') return (td.querySelector('.name span') || td).textContent.trim();
-    if (f === 'course') return (td.firstElementChild || td).textContent.replace(/[ \t\r\n]+/g, ' ').trim();
-    if (f === 'memo') return [...td.querySelectorAll('.small')].map(e => e.textContent.trim()).join(' ');
-    return td.textContent.replace(/\s+/g, ' ').trim();
-  }
-  function setCell(tr, f, v) {
-    const td = tr.cells[AI_FIELDS[f][1]]; if (!td) return;
-    if (f === 'name') { (td.querySelector('.name span') || td).textContent = v; return; }
-    if (f === 'course') {
-      let d = td.querySelector(':scope > div:not(.small)'); if (!d) { d = document.createElement('div'); td.prepend(d); }
-      d.innerHTML = v.split(/[\s　]+/).filter(Boolean).map(x => `<span class="big">${esc(x)}</span>`).join('　'); return;
-    }
-    if (f === 'memo') {
-      td.querySelectorAll('.small').forEach(e => e.remove());
-      if (v) { const d = document.createElement('div'); d.className = 'small'; d.textContent = v; td.append(d); } return;
-    }
-    if (f === 'allergy') { td.innerHTML = v ? `<span class="big">${esc(v)}</span>` : ''; return; }
-    td.textContent = v;
-  }
-  async function askGemini(payload) {
-    const ai = store.get('ebica:ai', {}) || {};
-    const model = ai.model || 'gemini-flash-latest';
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': ai.key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: AI_RULES() }] },
-        contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
-        generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: {
-          type: 'OBJECT', required: ['items'], properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', required: ['id', 'field', 'fix', 'reason'],
-            properties: { id: { type: 'STRING' }, field: { type: 'STRING', enum: Object.keys(AI_FIELDS) }, fix: { type: 'STRING' }, reason: { type: 'STRING' } } } } } } },
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const m = data?.error?.message || '';
-      if (res.status === 429) throw new Error('無料で使える回数の上限です。少し時間をおいてからもう一度押してください。');
-      if (/API key|API_KEY/i.test(m) || res.status === 401 || res.status === 403) throw new Error('APIキーが正しくないようです。設定を確認してください。');
-      if (res.status === 404) throw new Error('AIのモデル名が見つかりません。設定のモデルを空にしてください。');
-      throw new Error(m || `エラー ${res.status}`);
-    }
-    const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
-    try { return JSON.parse(text).items || []; } catch { throw new Error('AIの答えを読み取れませんでした。もう一度押してください。'); }
-  }
-  let aiItems = [];
-  $('#aiBtn').addEventListener('click', async (e) => {
-    const ai = store.get('ebica:ai', {}) || {};
-    if (!ai.key) { $('#settingsBtn').click(); $('#settingsPanel').classList.remove('hidden'); $('#setAiKey').focus(); toast('設定に「GeminiのAPIキー」を入れてください'); return; }
-    const list = aiRows();
-    if (!list.length) { toast('チェックする予約がありません'); return; }
-    const btn = e.currentTarget; btn.disabled = true; const label = btn.textContent; btn.textContent = 'チェック中…';
-    try {
-      const payload = list.map(({ tr, r }) => ({
-        id: r.id,
-        表: Object.fromEntries(Object.entries(AI_FIELDS).map(([f, [jp]]) => [jp, cellText(tr, f)])),
-        ebica: { 時間: r.raw?.time || r.time, 座席: r.raw?.seat || r.seat, 人数: r.raw?.people || r.people, コース: r.raw?.course || '', 媒体: r.raw?.media || '', ポイント: r.raw?.point || '', 備考: noPhone(r.note) },
-      }));
-      const items = await askGemini(payload);
-      const byId = new Map(list.map(x => [x.r.id, x]));
-      aiItems = items.filter(it => byId.has(it.id) && AI_FIELDS[it.field] && cellText(byId.get(it.id).tr, it.field).replace(/\s+/g, '') !== String(it.fix ?? '').replace(/\s+/g, ''))
-        .map(it => ({ ...it, fix: String(it.fix ?? '').trim(), ...byId.get(it.id) }));
-      renderAi();
-    } catch (err) { toast('AIチェックできませんでした：' + (err?.message || err)); }
-    finally { btn.disabled = false; btn.textContent = label; }
-  });
-  function renderAi() {
-    const box = $('#aiList');
-    if (!aiItems.length) box.innerHTML = '<p>おかしい所は見つかりませんでした。</p>';
-    else box.innerHTML = aiItems.map((it, i) => `<div class="ai-item">
-      <div class="ai-head">${esc(cellText(it.tr, 'time'))} ${esc(cellText(it.tr, 'name'))}様・${esc(AI_FIELDS[it.field][0])}</div>
-      <div>${esc(cellText(it.tr, it.field)) || '（空）'} → <b>${esc(it.fix) || '（空にする）'}</b></div>
-      <div class="muted">${esc(it.reason)}</div>
-      <div>${it.done ? '直しました' : `<button data-ai="${i}">直す</button>`}</div></div>`).join('');
-    $('#aiApplyAll').hidden = !aiItems.some(it => !it.done);
-    $('#aiPanel').classList.remove('hidden');
-  }
-  const applyAi = (it) => { if (!it.done && it.tr.isConnected) { setCell(it.tr, it.field, it.fix); it.done = true; } };
-  $('#aiList').addEventListener('click', (e) => { const b = e.target.closest('[data-ai]'); if (!b) return; applyAi(aiItems[+b.dataset.ai]); keepSheet(); renderAi(); });
-  $('#aiApplyAll').addEventListener('click', () => { aiItems.forEach(applyAi); keepSheet(); renderAi(); toast('直しました'); });
-  $('#aiClose').addEventListener('click', () => $('#aiPanel').classList.add('hidden'));
-
   $('#resetMapping').addEventListener('click', () => { store.del('ebica:mapping'); toast('列の対応をリセットしました'); });
 
   render();
