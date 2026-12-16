@@ -274,7 +274,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.10（2026/12/16）';
+  const APP_VERSION = 'ver 1.11（2026/12/17）';
   // テスト版（/test/ で開いたとき）：本番と保存データを分け、見出しに「テスト版」と出す
   const IS_TEST = /\/test\//.test(location.pathname);
   $('#ver').textContent = APP_VERSION + (IS_TEST ? '　テスト版' : '');
@@ -538,8 +538,16 @@
   }
   // ネット予約の「質問: … 回答: …」を取り出す
   const QA_RE = /質問\s*[:：]\s*([^]*?)\s*回答\s*[:：]\s*([^]*?)(?=\s*質問\s*[:：]|\s+\/\s|$)/g;
-  const parseQA = (t) => [...String(t || '').matchAll(QA_RE)].map(m => ({ q: m[1].trim(), a: m[2].trim() }));
-  const stripQA = (t) => String(t || '').replace(QA_RE, ' ').replace(/質問と回答\s*[:：]?/g, ' ');
+  // 「Q1.質問文 A1.答え」の形（食べログなど）。答えの後ろの「注意事項:」「ご要望:」は答えに含めない
+  const QA2_RE = /Q(\d+)\s*[.．:：]\s*([^]*?)\s*A\1\s*[.．:：]\s*([^]*?)(?=\s*Q\d+\s*[.．:：]|\s*(?:注意事項|ご要望|要望|備考|お店からの質問)\s*[:：]|\s+\/\s|$)/g;
+  // お店の決まり文句（「※別途サービス料…」など）。表には出さない
+  const NOTICE_RE = /注意事項\s*[:：][^]*?(?=(?:ご要望|要望)\s*[:：]|\s+\/\s|$)/g;
+  const parseQA = (t) => [...[...String(t || '').matchAll(QA_RE)].map(m => ({ q: m[1].trim(), a: m[2].trim() })),
+    ...[...String(t || '').matchAll(QA2_RE)].map(m => ({ q: m[2].trim(), a: m[3].trim() }))];
+  const stripQA = (t) => String(t || '').replace(QA_RE, ' ').replace(QA2_RE, ' ').replace(NOTICE_RE, ' ').replace(/質問(と回答)?\s*[:：]?/g, ' ');
+  // お客様の要望欄：食べログ「ご要望: …」、ぐるなび「[要望・相談] …」、一休「●コメント：…」
+  const REQ_RE = /(?:ご要望|要望)\s*[:：]\s*([^]*?)(?=\s+\/\s|$)|\[要望・相談\]\s*([^\[]*)|●コメント\s*[:：]\s*([^●]*)/g;
+  const requests = (t) => [...String(t || '').matchAll(REQ_RE)].map(m => (m[1] || m[2] || m[3] || '').replace(/\s+/g, ' ').trim()).filter(v => v && !/^[-ー－\s]+$/.test(v) && !emptyAns(v));
   // 「いいえ」「なし」など、中身のない答え
   const emptyAns = (a) => { const v = String(a || '').replace(/[\s。、.,!！]/g, ''); return !v || /^(なし|無し|ナシ|ない|無い|無|いいえ|特になし|特に無し|特にない|特にありません|ありません|大丈夫です?|no|none|-|ー|－)$/i.test(v); };
   // アレルギー：中身（いくら、トマト など）。「いいえ」「なし」なら何も出さない
@@ -651,7 +659,7 @@
   const NOTE_KEEP = /プレート/;
   // お店のメモ（備考の左側）。ebicaが入れる決まった項目は除く
   function staffMemo(note, keepCourse) {
-    return stripQA(String(note || '').split(' / ')[0].replace(/●(アレルギー|記念日)[\s\S]*$/, ' '))
+    return stripQA(String(note || '').split(' / ')[0].replace(/●(アレルギー|記念日)[\s\S]*$/, ' ').replace(REQ_RE, ' '))
       .replace(/予約No\s*[:：]\s*\S+/g, ' ').replace(/プラン(名|料金)\s*[:：][^●]*?(?=\s\S+\s*[:：]|$)/g, ' ')
       .replace(/●\S+/g, ' ').replace(/\S*（取込）|Google\s*で予約|Web予約(\(S\))?|回答\s*[:：]/gi, ' ')
       .replace(/(食べログ席名|席の選択|喫煙\/禁煙情報|Vポイント)\s*[:：]?\s*\S*/g, ' ')
@@ -661,7 +669,7 @@
   // 詳細の列に書かれたお客様のコメント（ネット予約の決まった項目がないとき）
   function detailMemo(note) {
     const d = String(note || '').split(' / ').slice(1).join(' ');
-    if (/予約No|予約番号|媒体予約|予約者|質問|プラン/.test(d)) return '';
+    if (/予約No|予約番号|媒体予約|予約者|質問|プラン|Q\d+\s*[.．]|ご要望|注意事項/.test(d)) return '';
     return d.replace(/\S*(アレルギー|抜き|苦手|食べられない|NG)\S*/g, ' ').replace(/\s+/g, ' ').trim();
   }
   function sheetNote(note) {
@@ -677,6 +685,8 @@
     // 予約媒体・アレルギー・記念日・受けた人の名前以外に書いてあることはそのまま出す
     const det = detailMemo(note);
     if (det) out.push(det);
+    // お客様の要望（「可能であれば個室を希望します。」など）
+    out.push(...requests(note));
     return [...new Set(out)].join(' ');
   }
 
