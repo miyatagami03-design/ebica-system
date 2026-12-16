@@ -274,7 +274,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.12（2026/12/17）';
+  const APP_VERSION = 'ver 1.13（2026/12/17）';
   // テスト版（/test/ で開いたとき）：本番と保存データを分け、見出しに「テスト版」と出す
   const IS_TEST = /\/test\//.test(location.pathname);
   $('#ver').textContent = APP_VERSION + (IS_TEST ? '　テスト版' : '');
@@ -1124,12 +1124,14 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
   const AI_RELAY = 'https://ebica-ai.miyatagami03.workers.dev';
   // 使うモデル（上から順に試す）。混んでいる・答えが遅いときは次のモデルへ
   const AI_MODELS = ['gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-flash-lite-latest'];
-  const AI_TIMEOUT = 30000;
+  const AI_TIMEOUT = 20000;   // 1つのモデルを待つ長さ
+  const AI_HEDGE = 6000;      // この間に答えがなければ、次のモデルにも同時に聞く（早く答えた方を使う）
   class AiError extends Error { constructor(msg, retry) { super(msg); this.retry = retry; } }
-  async function askModel(model, payload, key, thinking) {
+  async function askModel(model, payload, key, thinking, stop) {
     const url = key ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
       : `${AI_RELAY}?model=${encodeURIComponent(model)}`;
     const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), AI_TIMEOUT);
+    stop?.signal.addEventListener('abort', () => ctl.abort());
     let res;
     try {
       res = await fetch(url, {
@@ -1167,16 +1169,27 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
   async function askGemini(payload, key) {
     const ai = store.get('ebica:ai', {}) || {};
     const models = ai.model ? [ai.model] : AI_MODELS;
-    let last;
-    for (const model of models) {
-      try { return await askModel(model, payload, key, true); }
-      catch (err) {
-        last = err;
-        if (err.message === 'NO_THINKING') { try { return await askModel(model, payload, key, false); } catch (e2) { last = e2; } }
-        if (!last.retry) throw last;
-      }
-    }
-    throw last;
+    const stop = new AbortController();
+    const run = async (model) => {
+      try { return await askModel(model, payload, key, true, stop); }
+      catch (err) { if (err.message !== 'NO_THINKING') throw err; return askModel(model, payload, key, false, stop); }
+    };
+    return new Promise((resolve, reject) => {
+      let next = 0, running = 0, done = false, last, timer;
+      const finish = (fn, v) => { if (done) return; done = true; clearTimeout(timer); stop.abort(); fn(v); };
+      const start = () => {
+        if (done || next >= models.length) return;
+        const model = models[next++]; running++;
+        clearTimeout(timer); timer = setTimeout(start, AI_HEDGE);
+        run(model).then(items => finish(resolve, items), err => {
+          running--; last = err;
+          if (done) return;
+          if (!err.retry) return finish(reject, err);
+          if (next < models.length) start(); else if (!running) finish(reject, last);
+        });
+      };
+      start();
+    });
   }
   let aiItems = [];
   $('#aiBtn').addEventListener('click', async (e) => {
