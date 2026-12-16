@@ -274,7 +274,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.11（2026/12/17）';
+  const APP_VERSION = 'ver 1.12（2026/12/17）';
   // テスト版（/test/ で開いたとき）：本番と保存データを分け、見出しに「テスト版」と出す
   const IS_TEST = /\/test\//.test(location.pathname);
   $('#ver').textContent = APP_VERSION + (IS_TEST ? '　テスト版' : '');
@@ -1122,33 +1122,61 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
   // AIの中継（Cloudflare Workers・worker/ebica-ai.js）。キーは中継の中にだけあるので、どの端末でも何もしなくて使える
   // 端末の設定にキーを入れたときだけ、中継を通さずに直接Googleへ送る
   const AI_RELAY = 'https://ebica-ai.miyatagami03.workers.dev';
-  async function askGemini(payload, key) {
-    const ai = store.get('ebica:ai', {}) || {};
-    const model = ai.model || 'gemini-flash-latest';
+  // 使うモデル（上から順に試す）。混んでいる・答えが遅いときは次のモデルへ
+  const AI_MODELS = ['gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-flash-lite-latest'];
+  const AI_TIMEOUT = 30000;
+  class AiError extends Error { constructor(msg, retry) { super(msg); this.retry = retry; } }
+  async function askModel(model, payload, key, thinking) {
     const url = key ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
       : `${AI_RELAY}?model=${encodeURIComponent(model)}`;
-    const res = await fetch(url, {
-      method: 'POST', headers: key ? { 'Content-Type': 'application/json', 'x-goog-api-key': key } : { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: AI_RULES() }] },
-        contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
-        generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: {
-          type: 'OBJECT', required: ['items'], properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', required: ['id', 'field', 'fix', 'reason'],
-            properties: { id: { type: 'STRING' }, field: { type: 'STRING', enum: Object.keys(AI_FIELDS) }, fix: { type: 'STRING' }, reason: { type: 'STRING' } } } } } } },
-      }),
-    });
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), AI_TIMEOUT);
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST', signal: ctl.signal,
+        headers: key ? { 'Content-Type': 'application/json', 'x-goog-api-key': key } : { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: AI_RULES() }] },
+          contents: [{ role: 'user', parts: [{ text: JSON.stringify(payload) }] }],
+          generationConfig: { temperature: 0, responseMimeType: 'application/json',
+            // 考えすぎると遅くなる（数十秒〜止まる）ので、軽めに考えてもらう
+            ...(thinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {}),
+            responseSchema: {
+              type: 'OBJECT', required: ['items'], properties: { items: { type: 'ARRAY', items: { type: 'OBJECT', required: ['id', 'field', 'fix', 'reason'],
+                properties: { id: { type: 'STRING' }, field: { type: 'STRING', enum: Object.keys(AI_FIELDS) }, fix: { type: 'STRING' }, reason: { type: 'STRING' } } } } } } },
+        }),
+      });
+    } catch (err) {
+      throw new AiError(err?.name === 'AbortError' ? 'AIの返事が遅すぎました。' : 'AIにつながりませんでした。ネットにつながっているか確認してください。', true);
+    } finally { clearTimeout(timer); }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const m = data?.error?.message || '';
-      if (m === 'NO_KEY') throw new Error('中継（Cloudflare）にAPIキーが入っていません。');
-      if (m === 'FORBIDDEN') throw new Error('このページからは中継を使えません。');
-      if (res.status === 429) throw new Error('無料で使える回数の上限です。少し時間をおいてからもう一度押してください。');
-      if (/API key|API_KEY/i.test(m) || res.status === 401 || res.status === 403) throw new Error('APIキーが正しくないようです。設定を確認してください。');
-      if (res.status === 404) throw new Error('AIのモデル名が見つかりません。設定のモデルを空にしてください。');
-      throw new Error(m || `エラー ${res.status}`);
+      if (m === 'NO_KEY') throw new AiError('中継（Cloudflare）にAPIキーが入っていません。');
+      if (m === 'FORBIDDEN') throw new AiError('このページからは中継を使えません。');
+      if (res.status === 400 && /thinking/i.test(m)) throw new AiError('NO_THINKING', true);
+      if (/API key|API_KEY/i.test(m) || res.status === 401 || res.status === 403) throw new AiError('APIキーが正しくないようです。');
+      if (res.status === 429) throw new AiError('無料で使える回数の上限です。少し時間をおいてからもう一度押してください。', true);
+      if (res.status === 404) throw new AiError('AIのモデルが見つかりません。', true);
+      if (res.status >= 500) throw new AiError('AIが混み合っています。少し時間をおいてからもう一度押してください。', true);
+      throw new AiError(m || `エラー ${res.status}`);
     }
     const text = (data?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
-    try { return JSON.parse(text).items || []; } catch { throw new Error('AIの答えを読み取れませんでした。もう一度押してください。'); }
+    try { return JSON.parse(text).items || []; } catch { throw new AiError('AIの答えを読み取れませんでした。もう一度押してください。', true); }
+  }
+  async function askGemini(payload, key) {
+    const ai = store.get('ebica:ai', {}) || {};
+    const models = ai.model ? [ai.model] : AI_MODELS;
+    let last;
+    for (const model of models) {
+      try { return await askModel(model, payload, key, true); }
+      catch (err) {
+        last = err;
+        if (err.message === 'NO_THINKING') { try { return await askModel(model, payload, key, false); } catch (e2) { last = e2; } }
+        if (!last.retry) throw last;
+      }
+    }
+    throw last;
   }
   let aiItems = [];
   $('#aiBtn').addEventListener('click', async (e) => {
