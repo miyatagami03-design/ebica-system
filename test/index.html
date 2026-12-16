@@ -274,7 +274,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.13（2026/12/17）';
+  const APP_VERSION = 'ver 1.14（2026/12/17）';
   // テスト版（/test/ で開いたとき）：本番と保存データを分け、見出しに「テスト版」と出す
   const IS_TEST = /\/test\//.test(location.pathname);
   $('#ver').textContent = APP_VERSION + (IS_TEST ? '　テスト版' : '');
@@ -821,6 +821,8 @@
       '</table>';
   }
   $('#doImport').addEventListener('click', () => {
+    // 表ができたら、AIチェックを自動で始める
+    setTimeout(() => runAiCheck(true), 0);
     const rows = candidateRows();
     const sel = $('#importDate');
     const target = sel ? sel.value : (rows.find(r => r._date)?._date || pending.docDate || currentDate);
@@ -1192,13 +1194,18 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
     });
   }
   let aiItems = [];
-  $('#aiBtn').addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
+  // AIチェック。ボタンを押したとき、またはPDFを読み込んだあと自動で（auto）
+  let aiRun = 0;
+  async function runAiCheck(auto = false) {
+    const btn = $('#aiBtn');
     const key = (store.get('ebica:ai', {}) || {}).key || '';
-    if (!key && !AI_RELAY) { toast('AIチェックの準備がまだできていません'); return; }
+    if (!key && !AI_RELAY) { if (!auto) toast('AIチェックの準備がまだできていません'); return; }
     const list = aiRows();
-    if (!list.length) { toast('チェックする予約がありません'); return; }
-    btn.disabled = true; const label = btn.textContent; btn.textContent = 'チェック中…';
+    if (!list.length) { if (!auto) toast('チェックする予約がありません'); return; }
+    const run = ++aiRun;   // 途中で読み込み直したら、古いチェックの結果は使わない
+    btn.disabled = true; btn.textContent = 'チェック中…';
+    aiItems = []; $('#aiApplyAll').hidden = true;
+    $('#aiList').innerHTML = '<p>AIがチェックしています…</p>'; $('#aiPanel').classList.remove('hidden');
     try {
       const payload = list.map(({ tr, r }) => ({
         id: r.id,
@@ -1206,13 +1213,17 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
         ebica: { 時間: r.raw?.time || r.time, 座席: r.raw?.seat || r.seat, 人数: r.raw?.people || r.people, コース: r.raw?.course || '', 媒体: r.raw?.media || '', ポイント: r.raw?.point || '', 備考: noPhone(r.note) },
       }));
       const items = await askGemini(payload, key);
+      if (run !== aiRun) return;
       const byId = new Map(list.map(x => [x.r.id, x]));
-      aiItems = items.filter(it => byId.has(it.id) && AI_FIELDS[it.field] && cellText(byId.get(it.id).tr, it.field).replace(/\s+/g, '') !== String(it.fix ?? '').replace(/\s+/g, ''))
+      aiItems = items.filter(it => byId.has(it.id) && AI_FIELDS[it.field] && byId.get(it.id).tr.isConnected && cellText(byId.get(it.id).tr, it.field).replace(/\s+/g, '') !== String(it.fix ?? '').replace(/\s+/g, ''))
         .map(it => ({ ...it, fix: String(it.fix ?? '').trim(), ...byId.get(it.id) }));
       renderAi();
-    } catch (err) { toast('AIチェックできませんでした：' + (err?.message || err)); }
-    finally { btn.disabled = false; btn.textContent = label; }
-  });
+    } catch (err) {
+      if (run !== aiRun) return;
+      $('#aiList').innerHTML = `<p>AIチェックできませんでした：${esc(err?.message || err)}<br>上の「AIチェック」を押すと、もう一度チェックします。</p>`;
+    } finally { if (run === aiRun) { btn.disabled = false; btn.textContent = 'AIチェック'; } }
+  }
+  $('#aiBtn').addEventListener('click', () => runAiCheck(false));
   function renderAi() {
     const box = $('#aiList');
     if (!aiItems.length) box.innerHTML = '<p>おかしい所は見つかりませんでした。</p>';
