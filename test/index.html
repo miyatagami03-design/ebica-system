@@ -274,7 +274,7 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   // バージョン：直すたびに上げて、history.html（更新履歴）にも書く（画面左上に表示。押すと更新履歴）
-  const APP_VERSION = 'ver 1.14（2026/12/17）';
+  const APP_VERSION = 'ver 1.15（2026/12/17）';
   // テスト版（/test/ で開いたとき）：本番と保存データを分け、見出しに「テスト版」と出す
   const IS_TEST = /\/test\//.test(location.pathname);
   $('#ver').textContent = APP_VERSION + (IS_TEST ? '　テスト版' : '');
@@ -1075,6 +1075,8 @@
   const AI_RULES = () => `あなたは鴨しゃぶ店「粋玄」の予約一覧表のチェック係です。
 ebicaの予約データ（ebica）と、そこから自動で作った表（表）を見比べて、表の明らかな間違い・抜けだけを指摘してください。
 自信がないもの、好みの問題、元データに書いていないことは指摘しないでください。問題がなければ items は空にしてください。
+推測で足さないこと：スープ（${settings.soups.slice(1).join('・')}）は、ebicaにそのスープがはっきり書いてあるとき（とリゾットのコース＝金）だけ。
+コースの種類からスープを決めつけない（鴨づくし・極みでもスープは決まっていない）。【極み】【づくし】は、ebicaのコース名に「極み」「づくし」と書いてあるときだけ。
 
 表の書き方：
 - 来店時間：HH:MM
@@ -1195,6 +1197,21 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
   }
   let aiItems = [];
   // AIチェック。ボタンを押したとき、またはPDFを読み込んだあと自動で（auto）
+  // AIの案のうち、ebicaに書いていないことを足すもの（スープ・極み・づくしの決めつけ）は出さない
+  function aiPlausible(it) {
+    if (it.field !== 'course') return true;
+    const src = `${it.r.raw?.course || ''} ${it.r.note || ''}`;
+    const now = cellText(it.tr, 'course');
+    if (/極み/.test(it.fix) && !/極み/.test(now) && !/極み/.test(src)) return false;
+    if (/づくし/.test(it.fix) && !/づくし/.test(now) && !/づくし|尽くし/.test(src)) return false;
+    const soupOf = (t) => settings.soups.slice(1).find(x => x && new RegExp(x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*(比べ|もも|ロース)').test(t)) || '';
+    const want = soupOf(it.fix);
+    if (want && want !== soupOf(now)) {
+      const ok = detectSoup(src) === want || (want === '金' && /リゾット/.test(src.replace(/\s/g, '')));
+      if (!ok) return false;
+    }
+    return true;
+  }
   let aiRun = 0;
   async function runAiCheck(auto = false) {
     const btn = $('#aiBtn');
@@ -1216,7 +1233,7 @@ fix はその欄に入れる正しい内容（表の書き方どおり。空に�
       if (run !== aiRun) return;
       const byId = new Map(list.map(x => [x.r.id, x]));
       aiItems = items.filter(it => byId.has(it.id) && AI_FIELDS[it.field] && byId.get(it.id).tr.isConnected && cellText(byId.get(it.id).tr, it.field).replace(/\s+/g, '') !== String(it.fix ?? '').replace(/\s+/g, ''))
-        .map(it => ({ ...it, fix: String(it.fix ?? '').trim(), ...byId.get(it.id) }));
+        .map(it => ({ ...it, fix: String(it.fix ?? '').trim(), ...byId.get(it.id) })).filter(aiPlausible);
       renderAi();
     } catch (err) {
       if (run !== aiRun) return;
